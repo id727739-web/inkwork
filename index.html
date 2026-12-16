@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Inkwork — Handwriting Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234b51d3'/%3E%3Cpath d='M10 28c6-1 8-4 12-10l5-7 3 3-5 7c-5 6-7 8-15 7Z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="ink.js"></script>
+  <script defer src="qrcode.js"></script>
+  <script defer src="sync.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M3 21c4.5-1.6 6.7-3.3 9.5-7.3L19 4l3 2-6.5 9.7C12.8 19.7 9 21 3 21Z"/><path d="m16.5 7.8 3 2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10m-3 10 1-4 6-6 3 3-6 6-4 1Z"/></symbol>
+    <symbol id="i-samples" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 15 3-6 3 6m-5-2h4m4 2h2m-1-2v4"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 5"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.5 6M4 5v6h6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 11h10a5 5 0 0 1 0 10M4 11l5-5m-5 5 5 5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zm0 8h16M12 4v16"/></symbol>
+    <symbol id="i-lines" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-blank" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5m-4-4a7 7 0 0 1 11.6-3L20 10M4 14l3.4 4A7 7 0 0 0 19 15"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#workspace" class="brand" aria-label="Inkwork workspace"><span class="brand-mark"><svg><use href="#i-pen"/></svg></span>Inkwork<span class="brand-period">.</span></a>
+      <nav class="tabs" aria-label="Studio">
+        <a id="workspace-tab" href="#workspace" aria-current="page"><svg><use href="#i-edit"/></svg>Workspace</a>
+        <a id="samples-tab" href="#samples"><svg><use href="#i-samples"/></svg>My handwriting</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="button secondary sync-button" id="device-sync" title="Device sync" aria-label="Device sync"><svg><use href="#i-sync"/></svg><span>Sync</span></button>
+        <div class="export-wrap" id="export-wrap">
+          <button type="button" class="button primary export-button" id="export-button" aria-expanded="false" aria-controls="export-options"><svg><use href="#i-download"/></svg><span>Export</span><svg class="export-chevron"><use href="#i-down"/></svg></button>
+          <div class="export-options" id="export-options" hidden>
+            <button type="button" id="export-png"><span class="menu-icon"><svg><use href="#i-image"/></svg></span><span><strong>PNG image</strong><small>Current page · 300 dpi</small></span></button>
+            <button type="button" id="export-pdf"><span class="menu-icon"><svg><use href="#i-file"/></svg></span><span><strong>PDF document</strong><small>All pages · lossless print quality</small></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <section id="workspace" aria-labelledby="workspace-title">
+      <header class="view-head">
+        <div><h1 id="workspace-title">Handwriting studio</h1><p>Turn typed text into a page written in your own hand.</p></div>
+        <div id="save-status" class="save-status"><svg><use href="#i-check"/></svg><span>Saved on this device</span></div>
+      </header>
+      <div class="workspace-grid">
+        <aside class="workspace-controls" aria-label="Writing controls">
+          <section class="panel text-panel" aria-labelledby="text-title">
+            <h2 id="text-title"><svg><use href="#i-edit"/></svg><label for="draft">Your text</label></h2>
+            <textarea id="draft" maxlength="30000" spellcheck="true" placeholder="Type or paste something to write…"></textarea>
+            <div class="text-meta"><span id="char-count">0 characters</span><button type="button" id="reset-text" class="text-button">Load example</button></div>
+          </section>
+          <section class="panel writing-panel" aria-labelledby="writing-title">
+            <h2 id="writing-title"><svg><use href="#i-pen"/></svg>Handwriting</h2>
+            <div class="style-select">
+              <span class="style-glyph" aria-hidden="true">Aa</span>
+              <div><label for="font-style">Writing style</label><select id="font-style"><option value="demo">Demo handwriting</option><option value="personal">My handwriting</option></select></div>
+              <svg aria-hidden="true"><use href="#i-down"/></svg>
+            </div>
+            <a class="train-link" href="#samples"><span id="train-label">Train my handwriting</span><svg><use href="#i-arrow"/></svg></a>
+            <div class="controls-divider"></div>
+            <div class="slider"><label for="size">Text size</label><output id="size-output" for="size"></output><input type="range" id="size" min="16" max="58" step="1"></div>
+            <div class="slider"><label for="spacing">Line spacing</label><output id="spacing-output" for="spacing"></output><input type="range" id="spacing" min="1.2" max="2.4" step="0.05"></div>
+            <div class="slider variation-slider"><label for="variation">Natural variation</label><output id="variation-output" for="variation"></output><input type="range" id="variation" min="0" max="100" step="5"></div>
+            <div class="ink-row"><span>Ink color</span><div class="ink-options" aria-label="Ink color" id="ink-options">
+              <button type="button" data-color="#263d72" style="--ink:#263d72" aria-label="Blue ink"></button>
+              <button type="button" data-color="#25272d" style="--ink:#25272d" aria-label="Black ink"></button>
+              <button type="button" data-color="#4f427a" style="--ink:#4f427a" aria-label="Violet ink"></button>
+              <button type="button" data-color="#2e6556" style="--ink:#2e6556" aria-label="Green ink"></button>
+            </div></div>
+          </section>
+          <section class="panel paper-panel" aria-labelledby="paper-title">
+            <h2 id="paper-title"><svg><use href="#i-file"/></svg>Paper</h2>
+            <div class="segmented" id="paper-options" aria-label="Paper style">
+              <button type="button" data-paper="plain"><svg><use href="#i-blank"/></svg>White</button>
+              <button type="button" data-paper="ruled"><svg><use href="#i-lines"/></svg>Ruled</button>
+              <button type="button" data-paper="grid"><svg><use href="#i-grid"/></svg>Grid</button>
+            </div>
+            <label class="paper-format" for="paper-format"><span>Page size</span><select id="paper-format"><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
+          </section>
+        </aside>
+
+        <section class="preview panel" aria-labelledby="preview-title">
+          <div class="preview-toolbar">
+            <h2 id="preview-title"><svg><use href="#i-file"/></svg>Page preview</h2>
+            <div class="preview-tools">
+              <button type="button" class="button icon-button shuffle" id="shuffle" aria-label="Shuffle handwriting" title="Shuffle handwriting"><svg><use href="#i-rotate"/></svg><span>Shuffle</span></button>
+              <div class="zoom-tools" aria-label="Preview zoom">
+                <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
+                <span id="zoom-value">Fit</span>
+                <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
+              </div>
+              <button type="button" class="button icon-button fit-button" id="zoom-fit" aria-label="Fit page" title="Fit page"><svg><use href="#i-fit"/></svg></button>
+            </div>
+          </div>
+          <div id="preview-scroll" class="preview-scroll">
+            <div id="paper-holder" class="paper-holder">
+              <canvas id="page-canvas" role="img" aria-label="Handwriting preview"></canvas>
+            </div>
+          </div>
+          <div class="preview-footer">
+            <div id="coverage-note" class="coverage-note"><span class="status-dot"></span><span>Live preview</span></div>
+            <div class="pagination" aria-label="Preview pages">
+              <button type="button" class="icon-button" id="previous-page" aria-label="Previous page"><svg><use href="#i-left"/></svg></button>
+              <span id="page-number">Page 1 of 1</span>
+              <button type="button" class="icon-button" id="next-page" aria-label="Next page"><svg><use href="#i-right"/></svg></button>
+            </div>
+            <span class="paper-dimensions" id="paper-dimensions">A4</span>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="samples" aria-labelledby="samples-title" hidden>
+      <header class="view-head">
+        <div><h1 id="samples-title">My handwriting</h1><p>Draw each character several times. Inkwork mixes your samples as you write.</p></div>
+        <a href="#workspace" class="button secondary use-handwriting" id="use-handwriting">Use in workspace<svg><use href="#i-arrow"/></svg></a>
+      </header>
+      <div class="training-grid">
+        <aside class="panel alphabet-panel" aria-labelledby="alphabet-title">
+          <h2 id="alphabet-title"><svg><use href="#i-samples"/></svg>Characters</h2>
+          <label for="char-group" class="sr-only">Character group</label>
+          <select id="char-group" class="full-select">
+            <option value="lowercase">Lowercase letters</option>
+            <option value="uppercase">Uppercase letters</option>
+            <option value="numbers">Numbers</option>
+            <option value="punctuation">Punctuation &amp; symbols</option>
+            <option value="accents">Accented letters</option>
+            <option value="draft">Characters in your text</option>
+            <option value="custom">Custom characters</option>
+          </select>
+          <div id="alphabet" class="alphabet" aria-label="Select a character"></div>
+          <form id="add-characters" class="add-characters">
+            <label for="custom-characters">Add custom characters</label>
+            <div><input id="custom-characters" placeholder="e.g. å ñ Ω" maxlength="120"><button type="submit" class="button secondary icon-button" aria-label="Add characters"><svg><use href="#i-plus"/></svg></button></div>
+          </form>
+          <div class="training-progress">
+            <div><strong id="trained-count">0</strong><span> characters trained</span></div>
+            <p>Three or more samples per character give the best variety.</p>
+          </div>
+          <div class="profile-actions">
+            <button type="button" class="text-button" id="save-profile">Back up samples</button>
+            <button type="button" class="text-button" id="load-profile">Import samples</button>
+            <input id="profile-file" type="file" accept=".json,application/json" hidden>
+          </div>
+        </aside>
+        <section class="panel drawing-panel" aria-labelledby="draw-title">
+          <div class="draw-header">
+            <div><h2 id="draw-title">Draw <span id="draw-char">a</span></h2><p>Use the darker line as your baseline. Letters like “g” can extend below it.</p></div>
+            <div class="character-navigation">
+              <button type="button" class="button secondary icon-button" id="previous-char" aria-label="Previous character"><svg><use href="#i-left"/></svg></button>
+              <button type="button" class="button secondary icon-button" id="next-char" aria-label="Next character"><svg><use href="#i-right"/></svg></button>
+            </div>
+          </div>
+          <div class="draw-wrap">
+            <canvas id="draw-canvas" aria-label="Handwriting practice pad" aria-describedby="draw-title" width="1120" height="476"></canvas>
+          </div>
+          <div class="draw-controls">
+            <div>
+              <button type="button" class="button subtle" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
+              <button type="button" class="button subtle" id="clear"><svg><use href="#i-trash"/></svg>Clear</button>
+            </div>
+            <button type="button" class="button primary" id="save-sample"><svg><use href="#i-check"/></svg>Save sample</button>
+          </div>
+          <div class="samples-list">
+            <div class="samples-head"><h3>Saved samples</h3><span id="sample-count">0 saved</span></div>
+            <div id="variant-list" class="variant-list"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <dialog id="sync-dialog" aria-labelledby="sync-title">
+    <div class="sync-dialog-header">
+      <h2 id="sync-title">Sync handwriting</h2>
+      <button id="close-sync" type="button" class="icon-button" aria-label="Close sync settings"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <p>Keep your saved handwriting in sync between the Desktop app, this website, and your phone.</p>
+    <div class="sync-status" id="sync-status" role="status" hidden></div>
+    <div id="sync-setup">
+      <button type="button" class="button primary" id="enable-sync">Turn on sync</button>
+      <form id="link-device" class="link-device">
+        <label for="pairing-input">Already syncing on another device?</label>
+        <div><input id="pairing-input" placeholder="Paste your private sync link" autocomplete="off" spellcheck="false"><button type="submit" class="button secondary">Connect</button></div>
+      </form>
+    </div>
+    <div id="sync-connected" hidden>
+      <div class="sync-actions" id="sync-pair-actions">
+        <button type="button" class="button primary" id="show-sync-qr">Show phone QR</button>
+        <button type="button" class="button secondary" id="copy-sync">Copy private link</button>
+        <button type="button" class="button secondary" id="open-synced" hidden>Open synced website</button>
+      </div>
+      <div id="sync-qr-panel" class="sync-qr" hidden>
+        <img id="sync-qr-image" width="214" height="214" alt="Private pairing QR code for your phone">
+        <span>Scan once with your phone’s Camera app, then open the link in your usual browser.</span>
+      </div>
+      <input id="sync-copy-field" class="sync-copy-field" aria-label="Private sync link" readonly hidden>
+      <p class="sync-private"><svg><use href="#i-lock"/></svg>Anyone with the private link can open and edit this handwriting profile.</p>
+      <div class="sync-footer">
+        <button type="button" class="text-button" id="sync-now">Sync now</button>
+        <button type="button" class="text-button" id="disconnect-sync">Disconnect this device</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

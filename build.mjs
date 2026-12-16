@@ -1,0 +1,33 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const output = resolve(root, 'dist');
+const files = {
+  'index.html': 'text/html; charset=utf-8',
+  'styles.css': 'text/css; charset=utf-8',
+  'ink.js': 'text/javascript; charset=utf-8',
+  'sync.js': 'text/javascript; charset=utf-8',
+  'app.js': 'text/javascript; charset=utf-8',
+  'qrcode.js': 'text/javascript; charset=utf-8',
+  'QRCODE-LICENSE.txt': 'text/plain; charset=utf-8',
+  'Kalam-Regular.woff2': 'font/woff2',
+  'Kalam-LICENSE.txt': 'text/plain; charset=utf-8'
+};
+const assets = {};
+for (const [file, type] of Object.entries(files)) {
+  const binary = file.endsWith('.woff2');
+  const content = await readFile(resolve(root, file));
+  assets[file] = [type, content.toString(binary ? 'base64' : 'utf8'), binary];
+}
+await mkdir(resolve(output, 'server'), { recursive: true });
+await mkdir(resolve(output, '.openai'), { recursive: true });
+try {
+  const manifest = await readFile(resolve(root, '.openai/hosting.json'));
+  await writeFile(resolve(output, '.openai/hosting.json'), manifest);
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+const worker = await readFile(resolve(root, 'worker.mjs'), 'utf8');
+await writeFile(resolve(output, 'server/index.js'), 'const assets = ' + JSON.stringify(assets) + ';\n' + worker);

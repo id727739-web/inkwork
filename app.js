@@ -1,0 +1,754 @@
+const $ = id => document.getElementById(id);
+const storageKey = 'inkwork.studio.v1';
+const example = 'Dear future me,\n\nKeep making things with your hands. A little ink and a quiet moment can go a long way.\n\nTake your time. Leave room for good ideas.\n\nUntil next time,\nAlex';
+const groups = {
+  lowercase: Array.from('abcdefghijklmnopqrstuvwxyz'),
+  uppercase: Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
+  numbers: Array.from('0123456789'),
+  punctuation: Array.from('.,:;!?…-–—_()[]{}"“”\'‘’/\\@#&%+*=<>^~|`$€£¥°·•'),
+  accents: Array.from('äöüßÄÖÜẞàâáãåæçéèêëíìîïñóòôõøœúùûýÿšžğłčřş'),
+  custom: []
+};
+const defaults = { style: 'demo', size: 33, spacing: 1.65, variation: 45, color: '#263d72', paper: 'plain', format: 'a4', seed: 56 };
+const allowedColors = Array.from($('ink-options').querySelectorAll('button'), button => button.dataset.color);
+const drawCanvas = $('draw-canvas');
+const drawContext = drawCanvas.getContext('2d');
+const preview = $('preview-scroll');
+const pageCanvas = $('page-canvas');
+const handwritingFont = document.fonts.load('33px Kalam').catch(() => []);
+let storageError = false;
+let state = loadState();
+let activeChar = 'a';
+let activeGroup = 'lowercase';
+let page = 0;
+let zoom = null;
+let documentLayout;
+let renderFrame;
+let saveTimer;
+let toastTimer;
+let isExporting = false;
+const pendingDrawings = new Map();
+let activePointer = null;
+let profileSync;
+
+function validCharacter(char) {
+  return typeof char === 'string' && char.length <= 80 && !Ink.isWhitespace(char) &&
+    !/[\u0000-\u001f\u007f]/u.test(char) && Ink.graphemes(char).length === 1;
+}
+
+function validateSamples(value) {
+  const result = Object.create(null);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
+  for (const [char, variants] of Object.entries(value).slice(0, 1000)) {
+    if (!validCharacter(char) || !Array.isArray(variants)) continue;
+    const saved = variants.slice(0, Ink.maxVariants).filter(variant => Array.isArray(variant) &&
+      variant.length > 0 && variant.length <= 25 && variant.every(stroke =>
+        Array.isArray(stroke) && stroke.length > 0 && stroke.length <= 500 && stroke.every(point =>
+          Array.isArray(point) && (point.length === 2 || point.length === 3) && point.every(Number.isFinite) &&
+          point[0] >= 0 && point[0] <= Ink.pad.width && point[1] >= 0 && point[1] <= Ink.pad.height &&
+          (point.length === 2 || (point[2] >= 0 && point[2] <= 1)))));
+    if (saved.length) result[char] = saved;
+  }
+  return result;
+}
+
+function loadState() {
+  let saved = {};
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    if (data && typeof data === 'object') saved = data;
+  } catch {
+    storageError = true;
+  }
+  const options = { ...defaults };
+  const savedOptions = saved.options || {};
+  for (const field of ['size', 'spacing', 'variation']) {
+    const control = $(field);
+    if (Number.isFinite(savedOptions[field])) options[field] = Math.min(+control.max, Math.max(+control.min, savedOptions[field]));
+  }
+  if (['demo', 'personal'].includes(savedOptions.style)) options.style = savedOptions.style;
+  if (allowedColors.includes(savedOptions.color)) options.color = savedOptions.color;
+  if (['grid', 'plain'].includes(savedOptions.paper) || (saved.paperVersion === 2 && savedOptions.paper === 'ruled')) {
+    options.paper = savedOptions.paper;
+  }
+  if (Object.hasOwn(Ink.formats, savedOptions.format)) options.format = savedOptions.format;
+  if (Number.isInteger(savedOptions.seed)) options.seed = savedOptions.seed >>> 0;
+  return {
+    draft: typeof saved.draft === 'string' ? saved.draft.slice(0, 30000) : example,
+    options,
+    samples: validateSamples(saved.samples),
+    custom: Array.isArray(saved.custom) ? [...new Set(saved.custom.filter(validCharacter))].slice(0, 350) : [],
+    paperVersion: 2
+  };
+}
+
+function showSaveStatus() {
+  const status = $('save-status');
+  status.toggleAttribute('data-error', storageError);
+  status.querySelector('span').textContent = storageError ? 'Local saving unavailable' : 'Saved on this device';
+}
+
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    storageError = false;
+  } catch {
+    storageError = true;
+  }
+  showSaveStatus();
+}
+
+function persistSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persist, 220);
+}
+
+function notify(message, duration = 3100) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  if (duration) toastTimer = setTimeout(() => { $('toast').hidden = true; }, duration);
+}
+
+function refreshControls() {
+  const { options } = state;
+  $('font-style').value = options.style;
+  $('paper-format').value = options.format;
+  for (const field of ['size', 'spacing', 'variation']) {
+    const control = $(field);
+    control.value = options[field];
+    control.style.setProperty('--progress', (100 * (control.value - control.min) / (control.max - control.min)) + '%');
+  }
+  $('size-output').value = options.size + ' px';
+  $('spacing-output').value = options.spacing.toFixed(2) + '×';
+  $('variation-output').value = options.variation + '%';
+  for (const button of $('ink-options').querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.color === options.color);
+  for (const button of $('paper-options').querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.paper === options.paper);
+  const trained = Object.keys(state.samples).length;
+  $('train-label').textContent = trained ? 'Edit my handwriting' : 'Train my handwriting';
+  $('char-count').textContent = Ink.graphemes(state.draft).length.toLocaleString() + ' characters';
+}
+
+function changed(resetPage = false) {
+  if (resetPage) page = 0;
+  documentLayout = null;
+  persistSoon();
+  refreshControls();
+  updatePreview();
+}
+
+function getLayout() {
+  if (!documentLayout) documentLayout = Ink.layout(state.draft, { ...state.options }, state.samples);
+  return documentLayout;
+}
+
+function fitScale(format) {
+  const holder = getComputedStyle($('paper-holder'));
+  const availableWidth = preview.clientWidth - parseFloat(holder.paddingLeft) - parseFloat(holder.paddingRight) - 2;
+  const availableHeight = preview.clientHeight - parseFloat(holder.paddingTop) - parseFloat(holder.paddingBottom) - 2;
+  return Math.max(.12, Math.min(1, availableWidth / format.width, availableHeight / format.height));
+}
+
+function updatePreview() {
+  if (!$('samples').hidden || renderFrame) return;
+  renderFrame = requestAnimationFrame(() => {
+    renderFrame = null;
+    if (!$('samples').hidden) return;
+    const layout = getLayout();
+    page = Math.min(page, layout.pages.length - 1);
+    const scale = zoom ?? fitScale(layout.format);
+    const viewWidth = Math.floor(layout.format.width * scale);
+    const viewHeight = Math.floor(layout.format.height * scale);
+    const density = Math.min(3, window.devicePixelRatio || 1);
+    pageCanvas.style.width = viewWidth + 'px';
+    pageCanvas.style.height = viewHeight + 'px';
+    Ink.render(pageCanvas, layout, page, {
+      width: Math.round(viewWidth * density),
+      height: Math.round(viewHeight * density)
+    });
+    pageCanvas.setAttribute('aria-label', 'Handwriting preview, page ' + (page + 1) + ' of ' + layout.pages.length);
+    $('previous-page').disabled = page === 0;
+    $('next-page').disabled = page + 1 >= layout.pages.length;
+    $('page-number').textContent = 'Page ' + (page + 1) + ' of ' + layout.pages.length;
+    $('zoom-value').textContent = zoom === null ? 'Fit' : Math.round(100 * zoom) + '%';
+    $('zoom-in').disabled = scale >= 2.5;
+    $('zoom-out').disabled = scale <= .15;
+    $('paper-dimensions').textContent = layout.format.label;
+    $('coverage-note').toggleAttribute('data-missing', !!layout.missing.size);
+    $('coverage-note').lastElementChild.textContent = layout.missing.size
+      ? 'Demo ink for ' + layout.missing.size + ' untrained ' + (layout.missing.size === 1 ? 'character' : 'characters')
+      : 'Live preview';
+  });
+}
+
+function route() {
+  const training = location.hash === '#samples';
+  $('samples').hidden = !training;
+  $('workspace').hidden = training;
+  $('export-wrap').style.visibility = training ? 'hidden' : '';
+  closeExport();
+  $('workspace-tab').toggleAttribute('aria-current', !training);
+  $('samples-tab').toggleAttribute('aria-current', training);
+  $(training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
+  if (training) {
+    const available = characters();
+    if (!available.includes(activeChar)) activeChar = available[0] || '';
+    refreshTraining();
+  } else {
+    refreshControls();
+    updatePreview();
+  }
+  window.scrollTo(0, 0);
+}
+
+function zoomBy(multiplier) {
+  const scale = zoom ?? fitScale(getLayout().format);
+  zoom = Math.min(2.5, Math.max(.15, Math.round(scale * multiplier * 100) / 100));
+  updatePreview();
+}
+
+function showPage(offset) {
+  page = Math.max(0, Math.min(page + offset, getLayout().pages.length - 1));
+  preview.scrollTo(0, 0);
+  updatePreview();
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function closeExport() {
+  $('export-options').hidden = true;
+  $('export-button').setAttribute('aria-expanded', 'false');
+}
+
+async function exportPage(type) {
+  if (isExporting) return;
+  closeExport();
+  isExporting = true;
+  $('export-button').disabled = true;
+  await handwritingFont;
+  const layout = getLayout();
+  const currentPage = Math.min(page, layout.pages.length - 1);
+  const title = layout.draft.trim().split(/\s+/u).slice(0, 5).join(' ')
+    .normalize('NFKD').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 45).toLowerCase();
+  const basename = 'inkwork' + (title ? '-' + title : '');
+  try {
+    if (type === 'png') {
+      notify('Preparing your image…', 0);
+      download(await Ink.png(layout, currentPage), basename + '-page-' + (currentPage + 1) + '.png');
+      notify('PNG ready. You can insert it in OneNote as a picture.');
+    } else {
+      const blob = await Ink.pdf(layout, (index, total) => notify('Preparing PDF · page ' + index + ' of ' + total, 0));
+      download(blob, basename + '.pdf');
+      notify('PDF ready · ' + layout.pages.length + (layout.pages.length === 1 ? ' page' : ' pages'));
+    }
+  } catch (error) {
+    console.error(error);
+    notify('Export failed. Try exporting the page again.', 5000);
+  } finally {
+    isExporting = false;
+    $('export-button').disabled = false;
+  }
+}
+
+function characters() {
+  if (activeGroup === 'custom') return state.custom;
+  if (activeGroup === 'draft') return [...new Set(Ink.graphemes(state.draft.normalize('NFC')).filter(validCharacter))];
+  return groups[activeGroup];
+}
+
+function currentDrawing() {
+  return pendingDrawings.get(activeChar) ?? [];
+}
+
+function practiceGuides() {
+  const { width, height, top, middle, baseline, bottom } = Ink.pad;
+  const ctx = drawContext;
+  ctx.setTransform(drawCanvas.width / width, 0, 0, drawCanvas.height / height, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  for (const y of [top, middle, baseline, bottom]) {
+    const main = y === baseline;
+    ctx.beginPath();
+    ctx.strokeStyle = main ? '#a9b5df' : '#dce2f3';
+    ctx.lineWidth = main ? 1.2 : 1;
+    ctx.setLineDash(main ? [] : [4, 5]);
+    ctx.moveTo(15, y);
+    ctx.lineTo(width - 15, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#59699a';
+  ctx.font = '10px "Segoe UI", sans-serif';
+  const canvasWidth = drawCanvas.getBoundingClientRect().width;
+  const clip = canvasWidth ? (canvasWidth - drawCanvas.parentElement.clientWidth) / canvasWidth * width / 2 : 0;
+  ctx.fillText('BASELINE', 17 + Math.max(0, clip), baseline + 14);
+  const strokes = currentDrawing();
+  if (!strokes.length && activeChar) {
+    ctx.fillStyle = '#e2e6f4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = Ink.font(120);
+    ctx.fillText(activeChar, width / 2, baseline);
+    ctx.textAlign = 'start';
+  }
+  ctx.fillStyle = ctx.strokeStyle = '#293f76';
+  Ink.strokeSample(ctx, strokes);
+  const count = state.samples[activeChar]?.length ?? 0;
+  $('undo').disabled = !$('draw-canvas').dataset.ready || !strokes.length || activePointer !== null;
+  $('clear').disabled = $('undo').disabled;
+  $('save-sample').disabled = $('undo').disabled || count >= Ink.maxVariants;
+}
+
+function svgIcon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const use = document.createElementNS(ns, 'use');
+  svg.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+
+function refreshTraining() {
+  const available = characters();
+  $('char-group').value = activeGroup;
+  $('draw-char').textContent = activeChar || 'a character';
+  $('draw-canvas').dataset.ready = activeChar ? 'true' : '';
+  $('draw-canvas').setAttribute('aria-label', activeChar ? 'Draw the character ' + activeChar : 'Handwriting practice pad');
+  $('previous-char').disabled = $('next-char').disabled = available.length < 2;
+  $('trained-count').textContent = Object.keys(state.samples).length;
+  $('save-profile').disabled = !Object.keys(state.samples).length;
+  const alphabet = $('alphabet');
+  const lostFocus = alphabet.contains(document.activeElement);
+  alphabet.replaceChildren();
+  if (!available.length) {
+    const empty = document.createElement('p');
+    empty.textContent = activeGroup === 'draft' ? 'Add text in the workspace to see its characters here.' : 'Add a character below to start.';
+    alphabet.append(empty);
+  }
+  for (const char of available) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = char;
+    const count = state.samples[char]?.length ?? 0;
+    button.title = char + ' · ' + count + (count === 1 ? ' sample' : ' samples');
+    button.setAttribute('aria-pressed', char === activeChar);
+    button.toggleAttribute('data-trained', !!count);
+    button.addEventListener('click', () => selectCharacter(char));
+    alphabet.append(button);
+    if (lostFocus && char === activeChar) button.focus({ preventScroll: true });
+  }
+  refreshVariants();
+  practiceGuides();
+}
+
+function refreshVariants() {
+  const variants = state.samples[activeChar] ?? [];
+  $('sample-count').textContent = variants.length + ' saved' + (variants.length === Ink.maxVariants ? ' · limit reached' : '');
+  const list = $('variant-list');
+  list.replaceChildren();
+  if (!variants.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'Draw a character above and save your first sample.';
+    list.append(empty);
+  }
+  for (const [index, strokes] of variants.entries()) {
+    const card = document.createElement('div');
+    card.className = 'variant';
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 108;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Sample ' + (index + 1) + ' for ' + activeChar);
+    const ctx = canvas.getContext('2d');
+    const shape = Ink.bounds(strokes);
+    const scale = Math.min(.38, 112 / Math.max(shape.right - shape.left, 1));
+    ctx.strokeStyle = ctx.fillStyle = '#293f76';
+    ctx.translate(80 - (shape.left + shape.right) * scale / 2, 73 - Ink.pad.baseline * scale);
+    ctx.scale(scale, scale);
+    Ink.strokeSample(ctx, strokes);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-button';
+    remove.title = 'Delete sample ' + (index + 1);
+    remove.setAttribute('aria-label', remove.title);
+    remove.append(svgIcon('trash'));
+    remove.addEventListener('click', () => {
+      if (!confirm('Delete this handwriting sample?')) return;
+      variants.splice(index, 1);
+      if (!variants.length) delete state.samples[activeChar];
+      documentLayout = null;
+      persist();
+      profileSync.changed();
+      refreshTraining();
+      requestAnimationFrame(() => $('save-sample').disabled ? $('char-group').focus() : $('save-sample').focus());
+    });
+    card.append(canvas, remove);
+    list.append(card);
+  }
+}
+
+function selectCharacter(char) {
+  if (activePointer !== null) return;
+  activeChar = char;
+  refreshTraining();
+}
+
+function stepCharacter(direction) {
+  const available = characters();
+  const index = available.indexOf(activeChar);
+  selectCharacter(available[(index + direction + available.length) % available.length]);
+}
+
+function addCharacters(event) {
+  event.preventDefault();
+  const input = $('custom-characters');
+  const added = [...new Set(Ink.graphemes(input.value.normalize('NFC')).filter(validCharacter))];
+  if (!added.length || activePointer !== null) return;
+  state.custom = [...new Set([...state.custom, ...added])].slice(0, 350);
+  const selected = added.find(char => state.custom.includes(char));
+  if (!selected) {
+    notify('The custom character list is full.');
+    return;
+  }
+  activeGroup = 'custom';
+  input.value = '';
+  selectCharacter(selected);
+  persist();
+  profileSync.changed();
+}
+
+function pointerPoint(event) {
+  const rect = drawCanvas.getBoundingClientRect();
+  const { width, height } = Ink.pad;
+  const x = Math.max(0, Math.min(width, (event.clientX - rect.left) * width / rect.width));
+  const y = Math.max(0, Math.min(height, (event.clientY - rect.top) * height / rect.height));
+  const point = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  if (event.pointerType === 'pen' && event.pressure > 0) point.push(Math.round(event.pressure * 100) / 100);
+  return point;
+}
+
+function movePointer(event) {
+  if (event.pointerId !== activePointer) return;
+  const stroke = currentDrawing().at(-1);
+  const next = pointerPoint(event);
+  const last = stroke.at(-1);
+  if (stroke.length < 500 && Math.hypot(next[0] - last[0], next[1] - last[1]) >= 1.3) stroke.push(next);
+}
+
+function saveSample() {
+  const strokes = currentDrawing();
+  if (!activeChar || !strokes.length || activePointer !== null) return;
+  const variants = state.samples[activeChar] ??= [];
+  if (variants.length >= Ink.maxVariants) return;
+  variants.push(strokes);
+  pendingDrawings.delete(activeChar);
+  state.options.style = 'personal';
+  documentLayout = null;
+  persist();
+  profileSync.changed();
+  refreshTraining();
+  notify(storageError ? 'Sample captured. Back up your samples to keep it.' : 'Saved sample ' + variants.length + ' for “' + activeChar + '”.');
+}
+
+async function importProfile(event) {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 25 * 1024 * 1024) throw new Error('File is too large');
+    const data = JSON.parse(await file.text());
+    if (data.version !== 1 || data.type !== 'inkwork-profile') throw new Error('Unrecognized profile');
+    const incoming = validateSamples(data.samples);
+    if (!Object.keys(incoming).length) throw new Error('No usable samples');
+    let imported = 0;
+    for (const [char, variants] of Object.entries(incoming)) {
+      const current = state.samples[char] ??= [];
+      const existing = new Set(current.map(variant => JSON.stringify(variant)));
+      for (const variant of variants) {
+        const key = JSON.stringify(variant);
+        if (current.length >= Ink.maxVariants || existing.has(key)) continue;
+        current.push(variant);
+        existing.add(key);
+        imported++;
+      }
+    }
+    const knownCharacters = new Set(Object.entries(groups).filter(([name]) => name !== 'custom').flatMap(([, chars]) => chars));
+    const extraCharacters = Array.isArray(data.custom) ? data.custom.filter(validCharacter) : [];
+    state.custom = [...new Set([...state.custom, ...extraCharacters, ...Object.keys(incoming).filter(char => !knownCharacters.has(char))])].slice(0, 350);
+    state.options.style = 'personal';
+    documentLayout = null;
+    persist();
+    profileSync.changed();
+    refreshTraining();
+    notify(imported ? 'Imported ' + imported + (imported === 1 ? ' handwriting sample.' : ' handwriting samples.') : 'No additional samples were added.');
+    if (storageError) notify('Samples imported for this session. Local saving is unavailable.', 5000);
+  } catch {
+    notify('Choose an Inkwork backup JSON file with saved samples.', 4800);
+  }
+}
+
+function showSyncStatus({ connected, linked, message, pending, failure }) {
+  const notice = $('sync-status');
+  notice.hidden = !connected && !failure;
+  notice.textContent = message;
+  notice.toggleAttribute('data-error', !!failure);
+  $('device-sync').toggleAttribute('data-linked', linked);
+  $('device-sync').title = connected ? message : 'Device sync';
+  $('sync-setup').hidden = connected;
+  $('sync-connected').hidden = !connected;
+  $('sync-pair-actions').hidden = !linked;
+  $('sync-now').disabled = !!pending;
+  $('open-synced').hidden = location.protocol !== 'file:';
+}
+
+function syncError(message) {
+  const notice = $('sync-status');
+  notice.hidden = false;
+  notice.textContent = message;
+  notice.setAttribute('data-error', '');
+}
+
+function connectSyncLink(input) {
+  if (profileSync.hasDifferentKey(input) && !confirm('Connect to a different Inkwork profile and merge your saved samples into it?')) return;
+  try {
+    profileSync.link(input);
+    $('pairing-input').value = '';
+  } catch (error) {
+    syncError(error.message);
+  }
+}
+
+function hidePairingDetails() {
+  $('sync-qr-panel').hidden = true;
+  $('sync-qr-image').removeAttribute('src');
+  $('sync-copy-field').value = '';
+  $('sync-copy-field').hidden = true;
+}
+
+function initializeSync() {
+  profileSync = InkSync.connect({
+    readProfile: () => structuredClone({ samples: state.samples, custom: state.custom }),
+    cleanProfile: incoming => ({
+      samples: validateSamples(incoming?.samples),
+      custom: Array.isArray(incoming?.custom) ? incoming.custom.filter(validCharacter).slice(0, 350) : []
+    }),
+    applyProfile(profile) {
+      const hadSamples = Object.keys(state.samples).length > 0;
+      state.samples = profile.samples;
+      state.custom = profile.custom;
+      if (!hadSamples && Object.keys(state.samples).length) state.options.style = 'personal';
+      documentLayout = null;
+      persist();
+      refreshControls();
+      if (!$('samples').hidden) refreshTraining();
+      updatePreview();
+    },
+    status: showSyncStatus
+  });
+  const join = new URLSearchParams(location.hash.slice(1)).get('sync');
+  if (join) {
+    history.replaceState(null, '', location.href.split('#')[0] + '#workspace');
+    $('sync-dialog').showModal();
+    connectSyncLink(join);
+  }
+}
+
+$('draft').value = state.draft;
+showSaveStatus();
+refreshControls();
+
+for (const link of document.querySelectorAll('a[href^="#"]')) {
+  link.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    if (link.id === 'use-handwriting') {
+      state.options.style = 'personal';
+      changed();
+    }
+    const target = link.getAttribute('href');
+    if (location.hash !== target) history.pushState(null, '', target);
+    route();
+  });
+}
+window.addEventListener('hashchange', route);
+window.addEventListener('pagehide', () => { if (saveTimer) persist(); });
+new ResizeObserver(updatePreview).observe(preview);
+new ResizeObserver(() => { if (!$('samples').hidden) practiceGuides(); }).observe(drawCanvas.parentElement);
+
+$('draft').addEventListener('input', () => {
+  state.draft = $('draft').value;
+  changed();
+});
+$('reset-text').addEventListener('click', () => {
+  if (state.draft && state.draft !== example && !confirm('Replace your current text with the example?')) return;
+  $('draft').value = state.draft = example;
+  changed(true);
+});
+for (const [id, option] of [['font-style', 'style'], ['paper-format', 'format'], ['size', 'size'], ['spacing', 'spacing'], ['variation', 'variation']]) {
+  const control = $(id);
+  control.addEventListener('input', () => {
+    state.options[option] = control.type === 'range' ? Number(control.value) : control.value;
+    changed();
+  });
+}
+for (const [id, option] of [['ink-options', 'color'], ['paper-options', 'paper']]) {
+  $(id).addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    state.options[option] = button.dataset[option];
+    changed();
+  });
+}
+
+$('shuffle').addEventListener('click', () => {
+  if (!state.options.variation) {
+    notify('Increase Natural variation to shuffle the handwriting.');
+    return;
+  }
+  state.options.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  changed();
+});
+$('zoom-in').addEventListener('click', () => zoomBy(1.25));
+$('zoom-out').addEventListener('click', () => zoomBy(.8));
+$('zoom-fit').addEventListener('click', () => { zoom = null; updatePreview(); });
+$('previous-page').addEventListener('click', () => showPage(-1));
+$('next-page').addEventListener('click', () => showPage(1));
+
+$('export-button').addEventListener('click', () => {
+  const menu = $('export-options');
+  menu.hidden = !menu.hidden;
+  $('export-button').setAttribute('aria-expanded', !menu.hidden);
+  if (!menu.hidden) $('export-png').focus();
+});
+document.addEventListener('click', event => { if (!$('export-wrap').contains(event.target)) closeExport(); });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('export-options').hidden) {
+    closeExport();
+    $('export-button').focus();
+  }
+});
+$('export-png').addEventListener('click', () => exportPage('png'));
+$('export-pdf').addEventListener('click', () => exportPage('pdf'));
+
+$('char-group').addEventListener('change', () => {
+  if (activePointer !== null) {
+    $('char-group').value = activeGroup;
+    return;
+  }
+  activeGroup = $('char-group').value;
+  selectCharacter(characters()[0] || '');
+});
+$('add-characters').addEventListener('submit', addCharacters);
+$('previous-char').addEventListener('click', () => stepCharacter(-1));
+$('next-char').addEventListener('click', () => stepCharacter(1));
+drawCanvas.addEventListener('pointerdown', event => {
+  if (!activeChar || activePointer !== null || event.button !== 0) return;
+  event.preventDefault();
+  const strokes = currentDrawing();
+  if (strokes.length >= 25) return;
+  activePointer = event.pointerId;
+  drawCanvas.setPointerCapture(activePointer);
+  strokes.push([pointerPoint(event)]);
+  pendingDrawings.set(activeChar, strokes);
+  practiceGuides();
+});
+drawCanvas.addEventListener('pointermove', event => {
+  if (event.pointerId !== activePointer) return;
+  for (const movement of event.getCoalescedEvents?.() || []) movePointer(movement);
+  movePointer(event);
+  practiceGuides();
+});
+drawCanvas.addEventListener('pointerup', event => {
+  if (event.pointerId !== activePointer) return;
+  movePointer(event);
+  activePointer = null;
+  practiceGuides();
+});
+drawCanvas.addEventListener('lostpointercapture', event => {
+  if (event.pointerId !== activePointer) return;
+  activePointer = null;
+  practiceGuides();
+});
+$('undo').addEventListener('click', () => { currentDrawing().pop(); practiceGuides(); });
+$('clear').addEventListener('click', () => { pendingDrawings.delete(activeChar); practiceGuides(); });
+$('save-sample').addEventListener('click', saveSample);
+$('save-profile').addEventListener('click', () => {
+  const profile = { version: 1, type: 'inkwork-profile', samples: state.samples, custom: state.custom };
+  download(new Blob([JSON.stringify(profile)], { type: 'application/json' }), 'inkwork-handwriting.json');
+});
+$('load-profile').addEventListener('click', () => $('profile-file').click());
+$('profile-file').addEventListener('change', importProfile);
+
+$('device-sync').addEventListener('click', () => $('sync-dialog').showModal());
+$('close-sync').addEventListener('click', () => $('sync-dialog').close());
+$('sync-dialog').addEventListener('close', hidePairingDetails);
+$('enable-sync').addEventListener('click', () => {
+  try {
+    if (!crypto.subtle) throw new Error('Open Inkwork in a modern browser to enable sync.');
+    profileSync.start();
+  } catch (error) {
+    syncError(error.message);
+  }
+});
+$('link-device').addEventListener('submit', event => {
+  event.preventDefault();
+  connectSyncLink($('pairing-input').value);
+});
+$('show-sync-qr').addEventListener('click', () => {
+  if (!$('sync-qr-panel').hidden) {
+    hidePairingDetails();
+    return;
+  }
+  const link = profileSync.linkUrl();
+  if (!link) return;
+  const code = qrcode(0, 'M');
+  code.addData(link);
+  code.make();
+  $('sync-qr-image').src = code.createDataURL(5, 20);
+  $('sync-qr-panel').hidden = false;
+});
+$('copy-sync').addEventListener('click', async () => {
+  const link = profileSync.linkUrl();
+  if (!link) return;
+  try {
+    await navigator.clipboard.writeText(link);
+    $('sync-status').textContent = 'Private sync link copied';
+  } catch {
+    const field = $('sync-copy-field');
+    field.value = link;
+    field.hidden = false;
+    field.select();
+  }
+});
+$('open-synced').addEventListener('click', () => {
+  const link = profileSync.linkUrl();
+  if (link) {
+    window.open(link, '_blank', 'noopener,noreferrer');
+    $('sync-dialog').close();
+  }
+});
+$('sync-now').addEventListener('click', () => profileSync.syncNow());
+$('disconnect-sync').addEventListener('click', () => {
+  if (!confirm('Stop syncing on this device? Your saved samples will stay in this browser.')) return;
+  profileSync.disconnect();
+  hidePairingDetails();
+});
+
+initializeSync();
+route();
+handwritingFont.then(() => {
+  documentLayout = null;
+  if (!$('samples').hidden) practiceGuides();
+  updatePreview();
+});
