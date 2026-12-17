@@ -151,7 +151,12 @@ export default {
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
     const file = path === '/' ? 'index.html' : path.slice(1);
-    if (!Object.hasOwn(assets, file)) return new Response('Not found', { status: 404 });
+    if (!Object.hasOwn(assets, file)) {
+      if (file.startsWith('assist/') || file.startsWith('kitt-tower/') || file.startsWith('kitt_trading_tower/reports/')) {
+        return fetch('https://id727739-web.github.io/inkwork/' + file, { method: request.method });
+      }
+      return new Response('Not found', { status: 404 });
+    }
     const [contentType, content, binary] = assets[file];
     return new Response(request.method === 'HEAD' ? null : binary ? Uint8Array.from(atob(content), char => char.charCodeAt(0)) : content, {
       headers: {
