@@ -27,9 +27,10 @@ const files = {
   'chess/chess-ui.js': 'text/javascript; charset=utf-8',
   'chess/online-arena.js': 'text/javascript; charset=utf-8',
   'chess/online-players.js': 'text/javascript; charset=utf-8',
+  'freefall-screen.js': 'text/javascript; charset=utf-8',
+  'phone-fleet-ui.js': 'text/javascript; charset=utf-8',
+  'assist/icons/emblem.png': 'image/png',
   'freefall-web.js': 'text/javascript; charset=utf-8',
-  'trading-tower.css': 'text/css; charset=utf-8',
-  'trading-tower.js': 'text/javascript; charset=utf-8',
   'chess/pretrained-brain.json': 'application/json; charset=utf-8',
   'chess/stockfish.js': 'text/javascript; charset=utf-8',
   'chess/stockfish.wasm': 'application/wasm',
@@ -58,5 +59,6 @@ try {
 const worker = await readFile(resolve(root, 'worker.mjs'), 'utf8');
 const arena = await readFile(resolve(root, 'arena-service.mjs'), 'utf8');
 const players = await readFile(resolve(root, 'player-service.mjs'), 'utf8');
+const phoneFleet = await readFile(resolve(root, 'phone-fleet-service.mjs'), 'utf8');
 await writeFile(resolve(output, 'server/index.js'),
-  assets['chess/chess.js'][1] + '\nconst assets = ' + JSON.stringify(assets) + ';\nconst arenaGames = ' + JSON.stringify(buildArenaGames()) + ';\n' + arena + '\n' + players + '\n' + worker);
+  assets['chess/chess.js'][1] + '\nconst assets = ' + JSON.stringify(assets) + ';\nconst arenaGames = ' + JSON.stringify(buildArenaGames()) + ';\n' + arena + '\n' + players + '\n' + phoneFleet + '\n' + worker);

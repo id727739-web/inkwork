@@ -25,8 +25,14 @@ const MIME = {
   '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
-const syncRooms = new Map();
+const publicFiles = new Set([
+  'index.html', 'app.js', 'ink.js', 'sync.js', 'qrcode.js', 'sql-asm.js', 'Kalam-Regular.woff2',
+  'Kalam-LICENSE.txt', 'QRCODE-LICENSE.txt', 'SQLJS-LICENSE.txt', 'styles.css',
+  'freefall-web.js', 'freefall-screen.js', 'phone-fleet-ui.js'
+]);
+const localTowerFiles = new Set(['trading-tower.js', 'trading-tower.css']);
 
+const syncRooms = new Map();
 function getLanUrls(port) {
   const urls = [];
   const nets = os.networkInterfaces();
@@ -118,6 +124,17 @@ const server = http.createServer(async (req, res) => {
 
     const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     const safeRel = normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
+    const segments = safeRel.replaceAll('\\', '/').split('/');
+    const name = segments.join('/');
+    const isLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    const isPublic = publicFiles.has(name) || ['chess', 'assist'].includes(segments[0]);
+    const isTower = isLoopback && (localTowerFiles.has(name) || segments[0] === 'kitt-tower' ||
+      (segments[0] === 'kitt_trading_tower' && segments[1] === 'reports'));
+    if ((!isPublic && !isTower) || segments.some(segment => segment.startsWith('.'))) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
     const absPath = resolve(ROOT, safeRel);
     if (absPath !== ROOT && !absPath.startsWith(ROOT + sep)) {
       res.writeHead(403);

@@ -36,6 +36,7 @@ let sqliteLibrary;
 let chessLab;
 let freefallWeb;
 let kittTower;
+const localTower = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 let privateTower;
 let pendingTowerSession;
 const towerEndpoint = 'https://inkwork.psacard.online/api/trading-tower';
@@ -214,8 +215,8 @@ function updatePreview() {
 
 function route() {
   const h = location.hash || '';
-  const showBuiltInTower = h.startsWith('#trading-tower');
-  const showPrivateTower = !showBuiltInTower && !!privateTower && h === '#private-tower';
+  const showBuiltInTower = localTower && h === '#trading-tower' && !!kittTower;
+  const showPrivateTower = !showBuiltInTower && !!privateTower && ['#trading-tower', '#private-tower'].includes(h);
   const mode = showBuiltInTower ? 'kitt-tower' : showPrivateTower ? 'tower' : h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : h.startsWith('#freefall') ? 'freefall' : h.startsWith('#assist') ? 'assist' : 'workspace';
   if (privateTower) {
     privateTower.panel.hidden = !showPrivateTower;
@@ -635,7 +636,7 @@ async function refreshPrivateTower() {
     $('chess-tab').after(tab);
     $('chess').after(panel);
     privateTower = { tab, panel, view, session };
-    if (location.hash === '#private-tower') route();
+    if (['#trading-tower', '#private-tower'].includes(location.hash)) route();
   } catch {
     // This workspace is only linked when the server confirms the owner session.
   } finally {
@@ -1042,17 +1043,32 @@ if (window.ChessLabUI && $('chess')) {
     }
   });
 }
-if (window.KittTradingTowerUI && $('trading-tower')) {
-  kittTower = new window.KittTradingTowerUI($('trading-tower'), { notify });
-  window.InkworkTradingTower = kittTower;
+if (localTower && $('trading-tower')) {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = 'trading-tower.css';
+  document.head.append(css);
+  const script = document.createElement('script');
+  script.src = 'trading-tower.js';
+  script.onload = () => {
+    if (!window.KittTradingTowerUI) return;
+    kittTower = new window.KittTradingTowerUI($('trading-tower'), { notify });
+    window.InkworkTradingTower = kittTower;
+    $('tower-tab').hidden = false;
+    if (location.hash === '#trading-tower') route();
+  };
+  document.head.append(script);
 }
 if (window.InkworkFreefallUI && $('freefall')) {
   freefallWeb = new window.InkworkFreefallUI($('freefall'), {
     getChessLab: () => chessLab,
+    ownerSession: () => profileSync.arenaSession(),
+    ownerSignIn: () => $('sync-dialog').showModal(),
     async onStudioCommand(raw) {
       const low = String(raw || '').toLowerCase().trim();
       if (/\b(?:open|go to|show|switch to)\s+(?:trading|trading\s+tower|tower|kitt)\b/.test(low)) {
-        location.hash = '#trading-tower'; route(); return 'Opened KITT Trading Tower.';
+        if (!kittTower && !privateTower) return 'Sign in as the owner in Sync to open Trading Tower.';
+        location.hash = kittTower ? '#trading-tower' : '#private-tower'; route(); return 'Opened Trading Tower.';
       }
       if (kittTower) {
         kittTower.mount();

@@ -140,6 +140,13 @@ async function syncProfile(request, env) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === FLEET_PATH || path.startsWith(FLEET_PATH + '/')) {
+      try {
+        return await phoneFleet(request, env);
+      } catch {
+        return json({ error: 'unavailable' }, 503);
+      }
+    }
     if (path === PROFILE_PATH || path === ACCOUNT_PATH || path === ARENA_PATH || path === PLAYER_PATH) {
       try {
         if (path === ARENA_PATH) return await arena(request, env);

@@ -14,12 +14,12 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
-import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -31,6 +31,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -46,8 +48,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS_NAME = "board_assist_prefs"
         private const val KEY_SITE_URL = "site_url"
         private const val DEFAULT_ASSIST_URL = "https://id727739-web.github.io/inkwork/assist/"
-        private const val DEFAULT_FREEFALL_URL = "https://id727739-web.github.io/inkwork/#freefall"
-        private const val DEFAULT_INKWORK_URL = "https://id727739-web.github.io/inkwork/#chess"
+        private const val DEFAULT_FREEFALL_URL = "https://inkwork.psacard.online/#freefall"
+        private const val DEFAULT_INKWORK_URL = "https://inkwork.psacard.online/#chess"
     }
 
     private lateinit var webView: WebView
@@ -56,10 +58,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusLabel: TextView
     private lateinit var toggleBarBtn: TextView
     private var barVisible = true
-    private var currentUrl = DEFAULT_ASSIST_URL
+    private var currentUrl = DEFAULT_FREEFALL_URL
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pendingWebPermission: PermissionRequest? = null
+    private var screenshotCallback: ValueCallback<Array<Uri>>? = null
+    private val trustedOrigins = setOf("https://inkwork.psacard.online", "https://id727739-web.github.io")
+    private val screenshotPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        screenshotCallback?.onReceiveValue(uri?.let { arrayOf(it) })
+        screenshotCallback = null
+    }
+
+    private fun trustedOrigin(uri: Uri): Boolean =
+        uri.scheme == "https" && uri.port in listOf(-1, 443) && "https://${uri.host}" in trustedOrigins
+
+    private fun trustedPage(url: String?): Boolean {
+        val uri = url?.let(Uri::parse) ?: return false
+        return trustedOrigin(uri) && (uri.host == "inkwork.psacard.online" ||
+            uri.path?.startsWith("/inkwork/") == true)
+    }
 
     private val speechLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -81,8 +98,8 @@ class MainActivity : AppCompatActivity() {
         val pending = pendingWebPermission
         pendingWebPermission = null
         if (pending != null) {
-            if (granted) {
-                pending.grant(pending.resources)
+            if (granted && trustedPage(webView.url) && trustedOrigin(pending.origin)) {
+                pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
             } else {
                 pending.deny()
             }
@@ -95,26 +112,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class AndroidSpeechBridge {
-        @JavascriptInterface
-        fun startSpeech() {
-            runOnUiThread { triggerVoiceInput() }
-        }
-
-        @JavascriptInterface
-        fun isSpeechAvailable(): Boolean = true
-
-        @JavascriptInterface
-        fun speak(text: String?) {
-            val msg = text?.trim().orEmpty()
-            if (msg.isNotEmpty() && ttsReady) {
-                runOnUiThread {
-                    tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "inkwork_ff")
-                }
-            }
-        }
-    }
-
     private fun dp(v: Float): Int = (v * resources.displayMetrics.density).roundToInt()
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -122,7 +119,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        currentUrl = prefs.getString(KEY_SITE_URL, DEFAULT_ASSIST_URL) ?: DEFAULT_ASSIST_URL
+        currentUrl = prefs.getString(KEY_SITE_URL, DEFAULT_FREEFALL_URL) ?: DEFAULT_FREEFALL_URL
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -225,10 +222,23 @@ class MainActivity : AppCompatActivity() {
             useWideViewPort = true
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
         }
 
-        webView.addJavascriptInterface(AndroidSpeechBridge(), "InkworkAndroidBridge")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "InkworkNativeSpeech", trustedOrigins) { view, message, origin, main, _ ->
+                if (!main || !trustedOrigin(origin) || !trustedPage(view.url)) return@addWebMessageListener
+                val payload = try { JSONObject(message.data ?: "") } catch (_: Exception) { return@addWebMessageListener }
+                when (payload.optString("action")) {
+                    "listen" -> triggerVoiceInput()
+                    "speak" -> {
+                        val text = payload.optString("text").take(300)
+                        if (ttsReady && text.isNotBlank()) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "inkwork_ff")
+                    }
+                }
+            }
+        }
 
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -247,12 +257,23 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onShowFileChooser(
+                view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?
+            ): Boolean {
+                if (!trustedPage(view?.url) || callback == null ||
+                    params?.acceptTypes?.none { it.startsWith("image/") } != false) return false
+                screenshotCallback?.onReceiveValue(null)
+                screenshotCallback = callback
+                screenshotPicker.launch("image/*")
+                return true
+            }
+
             override fun onPermissionRequest(request: PermissionRequest?) {
                 val req = request ?: return
                 runOnUiThread {
-                    val wantsAudio = req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                    if (!wantsAudio) {
-                        req.grant(req.resources)
+                    if (!trustedPage(webView.url) || !trustedOrigin(req.origin) ||
+                        !req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                        req.deny()
                         return@runOnUiThread
                     }
                     val hasAudio = ContextCompat.checkSelfPermission(
@@ -260,7 +281,7 @@ class MainActivity : AppCompatActivity() {
                         Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED
                     if (hasAudio) {
-                        req.grant(req.resources)
+                        req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                     } else {
                         pendingWebPermission = req
                         audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -277,6 +298,12 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 val host = try { Uri.parse(url).host ?: "GitHub" } catch (_: Exception) { "GitHub" }
                 statusLabel.text = "♞ $host"
+                if (trustedPage(url)) view?.evaluateJavascript(
+                    """if (window.InkworkNativeSpeech) window.InkworkAndroidBridge = {
+                       startSpeech: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'listen'})),
+                       speak: text => InkworkNativeSpeech.postMessage(JSON.stringify({action:'speak', text}))
+                       };""", null
+                )
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -408,6 +435,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deliverSpeechToWeb(transcript: String) {
+        if (!trustedPage(webView.url)) {
+            loadSiteUrl(DEFAULT_FREEFALL_URL, save = true)
+            Toast.makeText(this, "Open Freefall and try the mic again.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val quoted = JSONObject.quote(transcript)
         val js = """
             (function(){

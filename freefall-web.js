@@ -52,8 +52,8 @@
             <div class="ff-hero-id">
               <img src="assist/icons/emblem.png" alt="Freefall" class="ff-emblem">
               <div>
-                <h1>Freefall · Talk, it plays &amp; trains</h1>
-                <p>Tell Freefall anything by voice or text: play legal chess moves, analyze with Aurelia &amp; Neural Brain, train live games, or control Handwriting Studio.</p>
+                <h1>Freefall</h1>
+                <p>Ask about a shared screen, control Inkwork by voice, or send an action to your paired Android phones.</p>
               </div>
             </div>
             <div class="ff-hero-badges">
@@ -66,7 +66,7 @@
             <div class="ff-panel ff-console-panel">
               <div class="ff-panel-head">
                 <h2>Command &amp; Speech Console</h2>
-                <span class="ff-muted">Works 100% offline &amp; online</span>
+                <span class="ff-muted">Voice or text</span>
               </div>
 
               <div class="ff-input-row">
@@ -93,7 +93,7 @@
               </div>
 
               <details class="ff-ai-box">
-                <summary>Optional AI Model &amp; Voice Reply (for general questions beyond instant commands)</summary>
+                <summary>AI model and screen context</summary>
                 <div class="ff-ai-grid">
                   <label>Provider
                     <select id="ff-web-provider">
@@ -107,11 +107,21 @@
                     <input id="ff-web-apikey" type="password" placeholder="Optional key for open chat" autocomplete="off">
                   </label>
                 </div>
+                <div class="ff-context-actions">
+                  <button type="button" class="button secondary ff-sm" id="ff-screen-capture">Capture screen</button>
+                  <button type="button" class="button secondary ff-sm" id="ff-screen-attach">Attach screenshot</button>
+                  <input type="file" id="ff-screen-file" accept="image/png,image/jpeg,image/webp" hidden>
+                  <button type="button" class="text-button" id="ff-screen-clear" hidden>Remove image</button>
+                </div>
+                <p id="ff-screen-note" class="ff-muted" role="status">One selected image goes to your chosen model with your next question.</p>
+                <button type="button" class="button secondary ff-sm" id="ff-ai-apply" hidden></button>
                 <label class="ff-voice-reply-row" style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.88rem;cursor:pointer;">
                   <input id="ff-web-tts" type="checkbox">
                   <span>Speak replies aloud (TTS)</span>
                 </label>
               </details>
+
+              <div id="ff-phone-fleet" class="ff-fleet"></div>
 
               <div class="ff-log-head">
                 <strong>Activity Log</strong>
@@ -178,12 +188,20 @@
       `;
 
       this._bindEvents();
+      if (global.InkworkPhoneFleet) {
+        this.fleet = new global.InkworkPhoneFleet(this.root.querySelector('#ff-phone-fleet'), {
+          ownerSession: this.deps.ownerSession, signIn: this.deps.ownerSignIn,
+          speech: callback => this.startVoice(callback)
+        });
+      }
       this._log('system', 'Freefall ready. Speak or type any chess, training, or studio command.');
       this._ensureLabMounted().then(() => this.refresh());
     }
 
     show() {
       if (!this.mounted) this.mount();
+      this.fleet?.acceptLink();
+      this.fleet?.refresh();
       this._ensureLabMounted().then(() => this.refresh());
       if (!this._pollTimer) {
         this._pollTimer = setInterval(() => {
@@ -209,6 +227,18 @@
         }
       });
       q('ff-web-mic').addEventListener('click', () => this.startVoice());
+      q('ff-screen-capture').addEventListener('click', () => this._attachScreen(() => global.FreefallScreen.capture(), 'Screen capture'));
+      q('ff-screen-attach').addEventListener('click', () => q('ff-screen-file').click());
+      q('ff-screen-file').addEventListener('change', event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) this._attachScreen(() => global.FreefallScreen.fromFile(file), 'Screenshot');
+      });
+      q('ff-screen-clear').addEventListener('click', () => this._setAttachment(null));
+      q('ff-ai-apply').addEventListener('click', () => {
+        if (this.proposedView) location.hash = '#' + this.proposedView;
+        this._showProposal(null);
+      });
       q('ff-web-clear-log').addEventListener('click', () => {
         this.logs = [];
         q('ff-web-log').replaceChildren();
@@ -396,70 +426,55 @@
       return `Trained ${played} games (+${delta} total · Brain Elo ${Math.round(lab.trainer.brain.elo)}).`;
     }
 
-    async _askExternalModel(command, lab) {
-      const provider = this.root.querySelector('#ff-web-provider')?.value || 'local';
-      const apiKey = (this.root.querySelector('#ff-web-apikey')?.value || '').trim();
-      if (provider === 'local' || !apiKey) return null;
-
-      const fen = lab ? lab.playChess.fen() : 'unknown';
-      const brainInfo = lab ? `Brain Gen ${lab.trainer.brain.generation}, Elo ${Math.round(lab.trainer.brain.elo)}, games ${lab.trainer.brain.gamesTrained}` : '';
-      const sys = 'You are Freefall inside Inkwork. Current chess FEN: ' + fen + '. ' + brainInfo +
-        '. Reply concisely in plain text. If the user wants an action, include one token: PLAY_BEST, ANALYZE, START_TRAIN, STOP_TRAIN, TRAIN_10, NEW_GAME, AUTO_ON, AUTO_OFF, or a UCI move like e2e4.';
-      try {
-        if (provider === 'gemini') {
-          const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: sys + '\nUser: ' + command }] }] })
-          });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const data = await res.json();
-          return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        }
-        if (provider === 'openai' || provider === 'openrouter') {
-          const url = provider === 'openrouter'
-            ? 'https://openrouter.ai/api/v1/chat/completions'
-            : 'https://api.openai.com/v1/chat/completions';
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-            body: JSON.stringify({
-              model: provider === 'openrouter' ? 'openai/gpt-4o-mini' : 'gpt-4o-mini',
-              messages: [{ role: 'system', content: sys }, { role: 'user', content: command }]
-            })
-          });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const data = await res.json();
-          return data?.choices?.[0]?.message?.content || '';
-        }
-      } catch (err) {
-        return 'Model call failed: ' + (err?.message || err);
-      }
-      return null;
+    _setAttachment(image, label = '') {
+      this.screenAttachment = image;
+      this.root.querySelector('#ff-screen-clear').hidden = !image;
+      this.root.querySelector('#ff-screen-note').textContent = image
+        ? label + ' attached. Ask what you want to find or understand.'
+        : 'One selected image goes to your chosen model with your next question.';
     }
 
-    async _applyAiActionTokens(reply, lab) {
-      if (!reply || !lab) return null;
-      const tokens = String(reply);
-      if (/\bPLAY_BEST\b/.test(tokens)) return this.runCommand('play best move');
-      if (/\bANALYZE\b/.test(tokens)) return this.runCommand('analyze');
-      if (/\bSTART_TRAIN\b/.test(tokens)) return this.runCommand('start training');
-      if (/\bSTOP_TRAIN\b/.test(tokens)) return this.runCommand('stop training');
-      if (/\bTRAIN_10\b/.test(tokens)) return this.runCommand('train 10 games');
-      if (/\bNEW_GAME\b/.test(tokens)) return this.runCommand('new game');
-      if (/\bAUTO_ON\b/.test(tokens)) return this.runCommand('auto play on');
-      if (/\bAUTO_OFF\b/.test(tokens)) return this.runCommand('auto play off');
-      const uci = tokens.match(/\b([a-h][1-8][a-h][1-8][qrbn]?)\b/);
-      if (uci) {
-        const mv = this._resolveChessMove(uci[1], lab.playChess);
-        if (mv && lab.playChess.turn() === lab.playerColor) {
-          this.arrow = { from: mv.from, to: mv.to };
-          lab._executeHumanMove(mv);
-          this.refresh();
-          return `AI played ${mv.san} (${mv.from}→${mv.to}).`;
-        }
+    async _attachScreen(take, label) {
+      try { this._setAttachment(await take(), label); }
+      catch (error) {
+        this.root.querySelector('#ff-screen-note').textContent = error.name === 'NotAllowedError'
+          ? 'Screen sharing was canceled.' : error.message;
       }
-      return null;
+    }
+
+    _showProposal(view) {
+      const button = this.root.querySelector('#ff-ai-apply');
+      const labels = { workspace: 'Handwriting', samples: 'My handwriting', chess: 'Chess Lab',
+        freefall: 'Freefall', assist: 'Board Assist' };
+      this.proposedView = view;
+      button.hidden = !view;
+      button.textContent = view ? 'Open ' + labels[view] : '';
+      if (view) button.closest('details').open = true;
+    }
+
+    async _answerModel(command) {
+      if (this.modelBusy) return this._reply('Freefall is already answering a question.', 'Working');
+      const provider = this.root.querySelector('#ff-web-provider').value;
+      const key = this.root.querySelector('#ff-web-apikey').value.trim();
+      if (provider === 'local' || !key) {
+        this.root.querySelector('.ff-ai-box').open = true;
+        return this._reply('Choose a model and enter its session API key for open questions or screen analysis. Local Inkwork commands are ready.', 'Choose model', false);
+      }
+      this.modelBusy = true;
+      const image = this.screenAttachment;
+      this._setStatus(image ? 'Reading selected image' : 'Thinking');
+      this._showProposal(null);
+      try {
+        const labels = Array.from(document.querySelectorAll('.tabs a')).filter(link => link.getClientRects().length)
+          .map(link => link.textContent.trim()).join(', ');
+        const answer = await global.FreefallScreen.ask({ provider, key, command: command.slice(0, 2000),
+          context: 'Inkwork tabs available here: ' + labels, image });
+        if (image && image === this.screenAttachment) this._setAttachment(null);
+        this._showProposal(answer.navigate);
+        return this._reply(answer.message, answer.navigate ? 'Action ready to review' : 'Ready');
+      } catch (error) {
+        return this._reply(error.name === 'TimeoutError' ? 'The model timed out. Try again.' : error.message, 'Model unavailable', false);
+      } finally { this.modelBusy = false; }
     }
 
     async runCommand(raw) {
@@ -471,6 +486,10 @@
 
       const low = cmd.toLowerCase().replace(/[.!?]+$/, '').trim()
         .replace(/^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can\s+you\s+)+/, '').trim();
+      if (this.screenAttachment || /^(?:what|where|why|how|which|who|when|describe|explain|tell me|can i)\b/u.test(low) &&
+          !/^(?:what can you do|what'?s the best move|who is winning)\b/u.test(low)) {
+        return this._answerModel(cmd);
+      }
       const lab = await this._ensureLabMounted();
 
       if (low === 'help' || low === 'commands' || low.includes('what can you do')) {
@@ -505,7 +524,8 @@
         return this._reply(`Training concurrency set to ${lab.trainer.targetCount} parallel games.`, 'Updated');
       }
 
-      if (lab && /\b(?:reset|wipe|clear)\s+brain\b/.test(low)) {
+      if (lab && /^(?:reset|wipe|clear)\s+(?:the\s+)?brain$/u.test(low)) {
+        if (!confirm('Reset the neural brain saved on this device?')) return this._reply('Brain reset canceled.');
         await lab.trainer.resetBrain();
         this.refresh();
         return this._reply('Neural Brain reset to Generation 1.', 'Brain reset');
@@ -669,63 +689,64 @@
         }
       }
 
-      // 5. Optional LLM provider fallback + action execution
-      const aiReply = await this._askExternalModel(cmd, lab);
-      if (aiReply) {
-        const acted = await this._applyAiActionTokens(aiReply, lab);
-        if (acted) return acted;
-        return this._reply(aiReply);
-      }
-
-      const helpMsg = `Ready for "${cmd}". Try: "play best move", "Nf3", "castle kingside", "analyze", "auto play on", "start training", "train 10 games", "turbo training", "training status", "play magnus", "open assist", or "smaller writing".`;
-      return this._reply(helpMsg, 'Command ready', false);
+      return this._answerModel(cmd);
     }
 
     receiveSpeech(transcript) {
       const text = String(transcript || '').trim();
+      clearTimeout(this.speechReceiverTimer);
+      const receiver = this.speechReceiver;
+      this.speechReceiver = null;
       if (!text) return;
-      const inputEl = this.root?.querySelector('#ff-web-input');
-      if (inputEl) inputEl.value = text;
+      if (receiver) return receiver(text);
+      const input = this.root?.querySelector('#ff-web-input');
+      if (input) input.value = text;
       return this.runCommand(text);
     }
 
-    startVoice() {
-      const micBtn = this.root?.querySelector('#ff-web-mic');
-      if (global.InkworkAndroidBridge && typeof global.InkworkAndroidBridge.startSpeech === 'function') {
-        global.InkworkAndroidBridge.startSpeech();
-        this._setStatus('Listening (Android mic)…');
-        return;
-      }
-      const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
-      if (!SR) {
-        this._setStatus('Speech unavailable here — type command', false);
-        this._log('agent', 'Browser SpeechRecognition is unavailable; type your command or use the Android APK mic button.');
-        return;
-      }
+    startVoice(receiver) {
+      const mic = this.root?.querySelector('#ff-web-mic');
       if (this._listening && this._recognition) {
         this._recognition.stop();
         return;
       }
-      const rec = new SR();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
+      this.speechReceiver = receiver;
+      clearTimeout(this.speechReceiverTimer);
+      this.speechReceiverTimer = setTimeout(() => { this.speechReceiver = null; }, 25000);
+      if (global.InkworkAndroidBridge?.startSpeech) {
+        global.InkworkAndroidBridge.startSpeech();
+        this._setStatus('Listening');
+        return;
+      }
+      const Recognition = global.SpeechRecognition || global.webkitSpeechRecognition;
+      if (!Recognition) {
+        this._setStatus('Speech unavailable here. Type your command instead.', false);
+        return;
+      }
+      const rec = new Recognition();
+      rec.lang = navigator.language || 'en-US';
+      rec.interimResults = true;
       this._recognition = rec;
       this._listening = true;
-      if (micBtn) micBtn.textContent = '⏹ Listening…';
-      this._setStatus('Listening…');
-      rec.onresult = ev => {
-        const transcript = ev?.results?.[0]?.[0]?.transcript || '';
-        if (transcript) this.receiveSpeech(transcript);
+      if (mic) mic.textContent = 'Listening';
+      this._setStatus('Listening');
+      rec.onresult = event => {
+        const results = Array.from(event.results);
+        const transcript = results.map(result => result[0]?.transcript || '').join(' ');
+        if (!receiver) this.root.querySelector('#ff-web-input').value = transcript;
+        if (results.length && results.every(result => result.isFinal) && transcript) {
+          rec.onresult = null;
+          this.receiveSpeech(transcript);
+        }
       };
-      rec.onerror = ev => {
-        this._setStatus('Mic error: ' + (ev.error || 'failed'), false);
-      };
+      rec.onerror = event => this._setStatus('Mic error: ' + (event.error || 'failed'), false);
       rec.onend = () => {
         this._listening = false;
-        if (micBtn) micBtn.textContent = '🎙 Speak';
+        this.speechReceiver = null;
+        if (mic) mic.textContent = 'Speak';
       };
-      rec.start();
+      try { rec.start(); }
+      catch (error) { rec.onend(); this._setStatus(error.message, false); }
     }
 
     _handleBoardClick(sq) {

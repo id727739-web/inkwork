@@ -13,6 +13,12 @@ A completely self-contained, portable suite ready for **GitHub Pages**, local Wi
   - Full `walidboulanouar/freefall` repository enhanced with `freefall.chess_player` (`freefall chess`) for natural-language chess moves (`Nf3`, `knight to f3`, `castle kingside`, `e2e4`, `play best move`, `analyze`, `style max`).
 - **Roblox Piano Studio** (`roblox_piano_tool/`): Included desktop Python source.
 
+## Freefall screen questions and paired Android devices
+
+- Open [Freefall](https://inkwork.psacard.online/#freefall) and expand **AI model and screen context**. Select Gemini, OpenAI, or OpenRouter and enter a session API key. Capture a window or attach a screenshot, then ask a question by voice or text. The model receives one image with the question. Local Inkwork commands need no API key.
+- Sign in as JamesHimself in **Sync**, then open **Freefall → Android phones** and create a pairing link for each device. Open the link in a phone browser or paste the one-time code into the [Inkwork Phone Relay APK](https://id727739-web.github.io/inkwork/assist/downloads/InkworkPhoneRelay.apk). Keep Inkwork visible on each receiving device.
+- Pick a device or **All online phones**. Try “open Chess” or “say dinner is ready” with **Send** or **Speak & send**. Remove devices from the controller to revoke their access. The relay uses the hosted Inkwork backend so the phones can be on different networks.
+
 ## Run Locally or Transfer to a Second PC
 1. Copy the entire `Inkwork` folder to your second PC.
 2. Run `setup_second_pc.bat` once (if building/running from Python/Node source), or launch `universal_app\dist\UniversalBoardAssist.exe` directly.

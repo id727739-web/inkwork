@@ -34,26 +34,31 @@ class _QuietHandler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
-
-    def do_OPTIONS(self) -> None:  # noqa: N802
-        self.send_response(204)
-        self.end_headers()
 
     def do_POST(self) -> None:  # noqa: N802
         if self.path.split("?")[0] != "/api/freefall":
             self.send_error(404, "Not found")
             return
+        port = self.server.server_address[1]
+        host = self.headers.get("Host", "")
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Origin") != f"http://{host}":
+            self.send_error(403, "Freefall requires its local dashboard")
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(415, "JSON required")
+            return
         try:
-            length = min(65536, max(0, int(self.headers.get("Content-Length", "0"))))
-            raw = self.rfile.read(length) if length else b"{}"
-            payload = json.loads(raw.decode("utf-8") or "{}")
-        except Exception:
-            payload = {}
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 65536:
+                raise ValueError("Invalid body length")
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object required")
+        except (ValueError, UnicodeDecodeError):
+            self.send_error(400, "Invalid command")
+            return
         if self._freefall_handler is None:
             resp = {"ok": False, "message": "Freefall bridge not attached"}
             status = 503
@@ -86,6 +91,8 @@ class DashboardServer:
         freefall_handler: Optional[Callable[[Dict[str, Any]], dict]] = None,
     ):
         self.root = Path(root) if root is not None else site_path()
+        if freefall_handler is not None and host not in ("127.0.0.1", "localhost"):
+            raise ValueError("The desktop Freefall dashboard must bind to loopback")
         self.host = host
         self._requested_port = int(port)
         self._freefall_handler = freefall_handler

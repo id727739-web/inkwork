@@ -389,3 +389,15 @@ svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColo
 .ff-stat strong { font-size: 17px; color: #f8fafc; font-variant-numeric: tabular-nums; }
 .ff-train-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ff-train-controls select { flex: 1 1 120px; }
+
+.ff-context-actions, .ff-fleet form, .ff-fleet [data-fleet="linkbox"] { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.ff-context-actions { margin-top: 12px; }
+.ff-fleet { border: 1px solid #2e4461; border-radius: 12px; padding: 12px; color: #e2efff; }
+.ff-fleet summary { cursor: pointer; font-weight: 650; }
+.ff-fleet p { color: #a7bdd7; margin: 8px 0; }
+.ff-fleet form, .ff-fleet [data-fleet="linkbox"] { margin: 10px 0; }
+.ff-fleet label { display: grid; min-width: 140px; flex: 1; gap: 4px; font-size: .88rem; }
+.ff-fleet input, .ff-fleet select { width: 100%; min-width: 0; color: #e2efff; border: 1px solid #39506f; border-radius: 8px; padding: 8px; background: #101b2c; }
+.ff-fleet ul { padding: 0; list-style: none; }
+.ff-fleet li { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 6px 0; }
+.ff-fleet [hidden], .ff-ai-box [hidden], #tower-tab[hidden] { display: none !important; }
