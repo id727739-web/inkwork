@@ -12,6 +12,8 @@ const files = {
   'app.js': 'text/javascript; charset=utf-8',
   'qrcode.js': 'text/javascript; charset=utf-8',
   'QRCODE-LICENSE.txt': 'text/plain; charset=utf-8',
+  'sql-asm.js': 'text/javascript; charset=utf-8',
+  'SQLJS-LICENSE.txt': 'text/plain; charset=utf-8',
   'Kalam-Regular.woff2': 'font/woff2',
   'Kalam-LICENSE.txt': 'text/plain; charset=utf-8'
 };

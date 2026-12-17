@@ -30,6 +30,7 @@ let isExporting = false;
 const pendingDrawings = new Map();
 let activePointer = null;
 let profileSync;
+let sqliteLibrary;
 
 function validCharacter(char) {
   return typeof char === 'string' && char.length <= 80 && !Ink.isWhitespace(char) &&
@@ -498,7 +499,7 @@ async function importProfile(event) {
   }
 }
 
-function showSyncStatus({ connected, linked, message, pending, failure }) {
+function showSyncStatus({ connected, linked, message, pending, failure, account }) {
   const notice = $('sync-status');
   notice.hidden = !connected && !failure;
   notice.textContent = message;
@@ -507,9 +508,60 @@ function showSyncStatus({ connected, linked, message, pending, failure }) {
   $('device-sync').title = connected ? message : 'Device sync';
   $('sync-setup').hidden = connected;
   $('sync-connected').hidden = !connected;
+  $('sync-account-form').hidden = !!account;
+  $('sync-account-label').hidden = !account;
+  $('sync-account-label').textContent = account ? 'Signed in as ' + account : '';
   $('sync-pair-actions').hidden = !linked;
   $('sync-now').disabled = !!pending;
   $('open-synced').hidden = location.protocol !== 'file:';
+}
+
+function loadSQLite() {
+  if (!sqliteLibrary) {
+    sqliteLibrary = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'sql-asm.js';
+      script.addEventListener('load', () => resolve(initSqlJs()), { once: true });
+      script.addEventListener('error', () => reject(new Error('Could not load SQLite.')), { once: true });
+      document.head.append(script);
+    }).catch(error => {
+      sqliteLibrary = null;
+      throw error;
+    });
+  }
+  return sqliteLibrary;
+}
+
+async function exportDatabase() {
+  const button = $('download-database');
+  button.disabled = true;
+  let database;
+  try {
+    const SQL = await loadSQLite();
+    database = new SQL.Database();
+    database.run(`CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE handwriting_samples (
+        character TEXT NOT NULL, variant INTEGER NOT NULL, strokes_json TEXT NOT NULL,
+        PRIMARY KEY(character, variant)
+      );
+      CREATE TABLE custom_characters (character TEXT PRIMARY KEY);
+      INSERT INTO metadata VALUES ('format', 'inkwork-handwriting'), ('version', '1');`);
+    database.run('BEGIN');
+    for (const [char, variants] of Object.entries(state.samples)) {
+      for (const [index, strokes] of variants.entries()) {
+        database.run('INSERT INTO handwriting_samples VALUES (?, ?, ?)', [char, index + 1, JSON.stringify(strokes)]);
+      }
+    }
+    for (const char of state.custom) database.run('INSERT INTO custom_characters VALUES (?)', [char]);
+    database.run('COMMIT');
+    download(new Blob([database.export()], { type: 'application/vnd.sqlite3' }), 'inkwork-handwriting.sqlite');
+    notify('Handwriting database downloaded.');
+  } catch {
+    notify('Could not download the SQLite database. Try again.');
+  } finally {
+    database?.close();
+    button.disabled = false;
+  }
 }
 
 function syncError(message) {
@@ -689,6 +741,7 @@ $('save-profile').addEventListener('click', () => {
 });
 $('load-profile').addEventListener('click', () => $('profile-file').click());
 $('profile-file').addEventListener('change', importProfile);
+$('download-database').addEventListener('click', exportDatabase);
 
 $('device-sync').addEventListener('click', () => $('sync-dialog').showModal());
 $('close-sync').addEventListener('click', () => $('sync-dialog').close());
@@ -704,6 +757,29 @@ $('enable-sync').addEventListener('click', () => {
 $('link-device').addEventListener('submit', event => {
   event.preventDefault();
   connectSyncLink($('pairing-input').value);
+});
+$('sync-account-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const buttons = [...form.querySelectorAll('button')];
+  const username = $('account-username').value;
+  const password = $('account-password').value;
+  const create = event.submitter?.value === 'create';
+  buttons.forEach(button => { button.disabled = true; });
+  $('account-password').value = '';
+  const notice = $('sync-status');
+  notice.hidden = false;
+  notice.removeAttribute('data-error');
+  notice.textContent = create ? 'Creating your account…' : 'Signing in…';
+  try {
+    await profileSync.useAccount(username, password, create, () =>
+      confirm('Merge the handwriting saved on this device into this account?'));
+  } catch (error) {
+    syncError(error instanceof TypeError || error.name === 'TimeoutError'
+      ? 'Could not reach the account service.' : error.message);
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
 });
 $('show-sync-qr').addEventListener('click', () => {
   if (!$('sync-qr-panel').hidden) {

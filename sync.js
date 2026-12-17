@@ -1,6 +1,7 @@
 const InkSync = (() => {
   const origin = 'https://inkwork.psacard.online';
   const endpoint = origin + '/api/handwriting';
+  const accounts = origin + '/api/account';
   const storageKey = 'inkwork.handwriting-sync.v1';
   const keyPattern = /^[A-Za-z0-9_-]{43}$/u;
   const encoder = new TextEncoder();
@@ -28,6 +29,34 @@ const InkSync = (() => {
       digest('inkwork sync encryption v1 ' + key)
     ]);
     return { access: encode(access), secret: await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt', 'decrypt']) };
+  }
+
+  async function accountCredentials(password, salt) {
+    const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2', salt: decode(salt), iterations: 600_000, hash: 'SHA-256'
+    }, material, 256);
+    const master = encode(new Uint8Array(bits));
+    const [access, secret] = await Promise.all([
+      digest('inkwork account authentication v1 ' + master),
+      digest('inkwork account recovery v1 ' + master)
+    ]);
+    return { access: encode(access), secret: await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt', 'decrypt']) };
+  }
+
+  async function accountRequest(username, method, access, body) {
+    const headers = {};
+    if (access) headers.Authorization = 'Bearer ' + access;
+    if (body) headers['Content-Type'] = 'application/json';
+    const url = accounts + '?username=' + encodeURIComponent(username);
+    const response = await fetch(url, {
+      method, headers, body: body && JSON.stringify(body), cache: 'no-store', credentials: 'omit',
+      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(14000) : undefined
+    });
+    if (response.status === 401) throw new Error('The username or password was incorrect.');
+    if (response.status === 409) throw new Error('That username is taken. Choose a different one or sign in.');
+    if (!response.ok) throw new Error('Accounts are temporarily unavailable. Your local samples are still saved.');
+    return response.json();
   }
 
   async function changeCompression(bytes, zipped) {
@@ -118,7 +147,7 @@ const InkSync = (() => {
     }
 
     function update(message, pending = false) {
-      status({ connected: !!settings, linked, message, pending, failure });
+      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account });
     }
 
     function schedule(delay = 450) {
@@ -230,16 +259,41 @@ const InkSync = (() => {
       }
     }
 
-    function configure(key, create = false) {
+    function configure(key, create = false, account = '') {
       if (!keyPattern.test(key)) throw new Error('Enter a valid Inkwork sync link.');
       if (settings?.key !== key) {
-        settings = { key, revision: 0, ids: [], custom: [], create };
+        settings = { key, revision: 0, ids: [], custom: [], create, account };
         secretCache = undefined;
         linked = false;
-        save();
+      } else if (account) {
+        settings.account = account;
+        if (!settings.revision && create) settings.create = true;
       }
+      save();
       schedule(0);
       update('Connecting handwriting…', true);
+    }
+
+    async function useAccount(rawName, password, create, confirmMerge) {
+      const username = rawName.trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9_-]{2,31}$/u.test(username)) {
+        throw new Error('Use 3–32 letters, numbers, underscores, or hyphens for the username.');
+      }
+      if (create && Array.from(password).length < 15) throw new Error('Use at least 15 characters for the password.');
+      if (!crypto.subtle) throw new Error('Open Inkwork in a modern browser to use accounts.');
+      const salt = create ? encode(crypto.getRandomValues(new Uint8Array(16))) : (await accountRequest(username, 'GET')).salt;
+      const { access, secret } = await accountCredentials(password, salt);
+      if (create) {
+        const key = settings?.key || encode(crypto.getRandomValues(new Uint8Array(32)));
+        const wrapped = await encrypt(key, secret);
+        await accountRequest(username, 'PUT', access, { salt, wrapped });
+        configure(key, true, username);
+        return;
+      }
+      const { wrapped } = await accountRequest(username, 'POST', access);
+      const key = await decrypt(wrapped, secret);
+      if (settings && settings.key !== key && !confirmMerge()) return;
+      configure(key, true, username);
     }
 
     function parseLink(input) {
@@ -261,6 +315,7 @@ const InkSync = (() => {
     return {
       start: () => configure(encode(crypto.getRandomValues(new Uint8Array(32))), true),
       link: input => configure(parseLink(input)),
+      useAccount,
       hasDifferentKey: input => !!settings && settings.key !== parseLink(input),
       linkUrl: () => settings && linked ? origin + '/#sync=' + settings.key : '',
       changed: () => { changes++; if (settings) schedule(); },

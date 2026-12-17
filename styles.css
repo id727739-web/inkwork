@@ -183,6 +183,11 @@ svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColo
 #sync-dialog p { margin: 8px 0 14px; color: var(--muted); }
 .sync-status { border-radius: 7px; background: var(--accent-light); padding: 8px 10px; margin-bottom: 12px; color: var(--accent-dark); }
 .sync-status[data-error] { background: #f9eee5; color: #794819; }
+.sync-account { display: grid; gap: 5px; padding: 2px 0 15px; }
+.sync-account label { font-size: 13px; font-weight: 650; }
+.sync-account input { width: 100%; padding: 8px; border: 1px solid var(--line); background: #fafbfe; border-radius: 8px; margin-bottom: 4px; }
+.sync-account small { color: var(--muted); line-height: 1.4; margin-bottom: 6px; }
+.sync-account-label { font-weight: 650; }
 .link-device { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .link-device label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 6px; }
 .link-device > div, .sync-actions, .sync-footer { display: flex; gap: 8px; }

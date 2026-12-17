@@ -163,6 +163,7 @@
           <div class="profile-actions">
             <button type="button" class="text-button" id="save-profile">Back up samples</button>
             <button type="button" class="text-button" id="load-profile">Import samples</button>
+            <button type="button" class="text-button" id="download-database">Download database</button>
             <input id="profile-file" type="file" accept=".json,application/json" hidden>
           </div>
         </aside>
@@ -199,8 +200,20 @@
     </div>
     <p>Keep your saved handwriting in sync between the Desktop app, this website, and your phone.</p>
     <div class="sync-status" id="sync-status" role="status" hidden></div>
+    <p id="sync-account-label" class="sync-account-label" hidden></p>
+    <form class="sync-account" id="sync-account-form">
+      <label for="account-username">Username</label>
+      <input id="account-username" name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" required>
+      <label for="account-password">Password</label>
+      <input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="account-password-hint" required>
+      <small id="account-password-hint">Use at least 15 characters for a new account. Keep your password or private link to recover your handwriting.</small>
+      <div class="sync-actions">
+        <button type="submit" class="button primary" value="login">Sign in</button>
+        <button type="submit" class="button secondary" value="create">Create account</button>
+      </div>
+    </form>
     <div id="sync-setup">
-      <button type="button" class="button primary" id="enable-sync">Turn on sync</button>
+      <button type="button" class="text-button" id="enable-sync">Use a private link instead</button>
       <form id="link-device" class="link-device">
         <label for="pairing-input">Already syncing on another device?</label>
         <div><input id="pairing-input" placeholder="Paste your private sync link" autocomplete="off" spellcheck="false"><button type="submit" class="button secondary">Connect</button></div>
