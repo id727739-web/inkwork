@@ -107,6 +107,15 @@ async function phoneFleet(request, env) {
       .bind(await fleetHash(credential), now, await fleetHash(body.code), now).first();
     return device ? json({ ...device, credential }, 201) : json({ error: 'invalid_pairing' }, 404);
   }
+  if (action === 'offline' && request.method === 'POST') {
+    const credential = request.headers.get('Authorization')?.slice(7);
+    if (!request.headers.get('Authorization')?.startsWith('Bearer ') || !fleetDevicePattern.test(credential)) {
+      return json({ error: 'invalid_device' }, 401);
+    }
+    const result = await db.prepare('UPDATE inkwork_phone_devices SET last_seen = 0 WHERE credential_hash = ?')
+      .bind(await fleetHash(credential)).run();
+    return result.meta.changes ? json({ ok: true }) : json({ error: 'invalid_device' }, 401);
+  }
   if (action !== 'poll' || request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const credential = request.headers.get('Authorization')?.slice(7);
   if (!request.headers.get('Authorization')?.startsWith('Bearer ') || !fleetDevicePattern.test(credential)) {

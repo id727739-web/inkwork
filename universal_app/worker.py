@@ -1,9 +1,9 @@
 """Background screen scanner, board tracker, Aurelia Self Engine evaluation, and auto-play worker."""
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import chess
 import mss
@@ -11,9 +11,9 @@ import numpy as np
 from PIL import Image
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from engine import EngineLine, EvalResult, GameStateTracker, SelfEngine
+from engine import CLASS_TO_IDX, EvalResult, GameStateTracker, SelfEngine
 from mouse_control import AutoPlayer
-from vision import BoardDetector, DetectedBoard
+from vision import BoardDetector, DetectedBoard, board_is_obstructed
 
 ARROW_COLORS = ("#7c93ff", "#5ad1c8", "#e9c46a", "#f472b6", "#fb923c")
 
@@ -26,13 +26,14 @@ def _now_iso() -> str:
 class SolverConfig:
     running: bool = False
     play_style: str = "Human"       # "Human", "Strong", "Max"
+    board_orientation: str = "Auto"   # bottom of the visible board
     color_mode: str = "Auto"        # "Auto", "White", "Black"
     turn_mode: str = "Auto"         # "Auto", "White", "Black"
     only_my_turn: bool = True
     multi_lines: int = 3
     max_depth: int = -1             # -1 = auto/unlimited
     monitor_index: int = 0          # 0 = all monitors, 1..N = specific monitor
-    auto_play: bool = True          # Auto Mode: click the engine move on screen
+    auto_play: bool = False          # Auto Mode: click the engine move on screen
     move_method: str = "Click"      # "Click" (click source + dest) or "Drag"
 
 
@@ -119,6 +120,7 @@ class ScreenWorker(QThread):
         self._solver = SelfEngine()
         self._auto_player = auto_player if auto_player is not None else AutoPlayer()
         self._cfg_lock = threading.Lock()
+        self._position_lock = threading.RLock()
         self._cfg = SolverConfig()
         self._config_dirty = False
         self._stop_flag = False
@@ -129,8 +131,11 @@ class ScreenWorker(QThread):
         self._locked_corners: Optional[List[List[float]]] = None  # screen-absolute
         self._last_thumb: Optional[np.ndarray] = None
         self._last_relocate_ts: float = 0.0
+        self._last_classify_ts: float = 0.0
         self._last_eval_key: Optional[tuple] = None
-        self._last_detection: Optional[DetectedBoard] = None
+        self._visible_position: Optional[chess.Board] = None
+        self._locked_orientation: Optional[str] = None
+        self._ema_probs: Optional[np.ndarray] = None
         self._missed_frames: int = 0
 
         # Latest analysis / move history (streamed to the embedded site dashboard)
@@ -153,9 +158,209 @@ class ScreenWorker(QThread):
         self._freefall_note = str(note or "Ready")
 
     def current_board(self) -> Optional[chess.Board]:
-        if self._tracker.board is not None:
-            return self._tracker.board.copy(stack=False)
-        return None
+        position = self._visible_position
+        return position.copy(stack=False) if position is not None else None
+
+    def _clear_suggestion(self, state: str) -> None:
+        self._last_eval_key = None
+        self._visible_position = None
+        self._last_lines = []
+        self._last_arrows = []
+        self._auto_ctx = None
+        self.overlay_cleared.emit()
+        self._emit_status(state=state, moves=[])
+
+    @staticmethod
+    def _reorient(det: DetectedBoard) -> DetectedBoard:
+        placement = "/".join(row[::-1] for row in reversed(det.fen_placement.split("/")))
+        return replace(
+            det, fen_placement=placement, orientation="black" if det.orientation == "white" else "white",
+            sq_probs=det.sq_probs[::-1] if det.sq_probs is not None else None,
+            color_grid=det.color_grid[::-1], visible_squares=det.visible_squares[::-1],
+        )
+
+    @staticmethod
+    def _placement_matches_visible(board: chess.Board, det: DetectedBoard) -> bool:
+        """Check that every visible square agrees with ``board``."""
+        if det.sq_probs is None or len(det.visible_squares) != 64:
+            return False
+        for index in range(64):
+            if not det.visible_squares[index]:
+                continue
+            square = chess.square(index % 8, 7 - index // 8)
+            piece = board.piece_at(square)
+            sym = piece.symbol() if piece else "1"
+            prob = float(det.sq_probs[index, CLASS_TO_IDX[sym]])
+            if prob < 0.48 and (len(det.color_grid) != 64 or det.color_grid[index] != ("." if piece is None else ("W" if piece.color else "B"))):
+                return False
+        return True
+
+    def _recover_occluded_placement(self, det: DetectedBoard) -> Optional[str]:
+        """Recover exact placement from visible squares when a tracked board is slightly covered."""
+        tracked = self._tracker.board
+        if tracked is None or len(det.visible_squares) != 64:
+            return None
+        if sum(1 for v in det.visible_squares if v) < 48:
+            return None
+        if self._placement_matches_visible(tracked, det):
+            return tracked.board_fen()
+
+        matches = []
+        trial = tracked.copy(stack=False)
+        for mv in tracked.legal_moves:
+            from_idx = (7 - chess.square_rank(mv.from_square)) * 8 + chess.square_file(mv.from_square)
+            to_idx = (7 - chess.square_rank(mv.to_square)) * 8 + chess.square_file(mv.to_square)
+            if not (det.visible_squares[from_idx] and det.visible_squares[to_idx]):
+                continue
+            trial.push(mv)
+            if self._placement_matches_visible(trial, det):
+                matches.append(trial.board_fen())
+            trial.pop()
+            if len(matches) > 1:
+                return None
+        return matches[0] if len(matches) == 1 else None
+
+    def _orient_board(self, det: DetectedBoard, cfg: SolverConfig) -> DetectedBoard:
+        if det.orientation not in ("white", "black"):
+            return det
+        if cfg.board_orientation in ("White", "Black"):
+            choice = det if cfg.board_orientation.lower() == det.orientation else self._reorient(det)
+            return replace(choice, ori_confidence=1.0)
+
+        alternative = self._reorient(det)
+        current = self._tracker.board
+
+        def evidence(candidate: DetectedBoard) -> int:
+            placement = candidate.fen_placement
+            if placement == chess.STARTING_BOARD_FEN:
+                return 3
+            if current is None:
+                return 0
+            if placement == current.board_fen():
+                return 2
+            # At a board flip, the recognized piece placement still has to be either
+            # the last confirmed board or an exact legal transition from it.
+            trial = current.copy(stack=False)
+            return int(GameStateTracker._find_transition_move(trial, placement) is not None)
+
+        first, second = evidence(det), evidence(alternative)
+        if first == second:
+            if current is not None and self._locked_orientation in ("white", "black"):
+                choice = det if det.orientation == self._locked_orientation else alternative
+                return replace(choice, ori_confidence=max(choice.ori_confidence, 0.90))
+            if det.ori_confidence < 0.90 and det.sq_probs is not None:
+                from vision import _orientation_spatial_score
+                sc_det = _orientation_spatial_score(det.sq_probs, "white")
+                sc_alt = _orientation_spatial_score(alternative.sq_probs, "white")
+                if sc_alt - sc_det >= 5.0:
+                    return replace(alternative, ori_confidence=0.90)
+            return det
+        choice = det if first > second else alternative
+        return replace(choice, ori_confidence=max(choice.ori_confidence, 0.94))
+
+    def _verify_position(self, det: DetectedBoard, cfg: SolverConfig):
+        placement = det.fen_placement
+        occluded = board_is_obstructed(det.visible_squares)
+        if occluded:
+            recovered = self._recover_occluded_placement(det)
+            if recovered is None:
+                return None, None, "Board partly covered. Clear the board view."
+            placement = recovered
+        if det.orientation not in ("white", "black") or det.ori_confidence < 0.60:
+            return None, None, "Board direction uncertain. Select who is at the bottom under Board."
+        raw = chess.Board(None)
+        try:
+            raw.set_board_fen(placement)
+        except ValueError:
+            return None, None, "Board position unreadable"
+
+        if not occluded and det.sq_probs is not None and len(det.color_grid) == 64:
+            observed = GameStateTracker._board_to_color_grid(raw)
+            for index, (expected, candidate) in enumerate(zip(observed, det.color_grid)):
+                if expected == candidate:
+                    continue
+                square = chess.square(index % 8, 7 - index // 8)
+                piece = raw.piece_at(square)
+                expected_prob = det.sq_probs[index, CLASS_TO_IDX[piece.symbol() if piece else "1"]]
+                if expected_prob < 0.22:
+                    return None, None, "Visible pieces disagree with the position"
+
+        board, my_color = self._tracker.update(
+            placement, det.orientation, color_mode=cfg.color_mode, turn_mode=cfg.turn_mode,
+            mean_confidence=det.mean_confidence, last_mover=det.last_mover,
+        )
+        if board.board_fen() != placement or not board.is_valid():
+            return None, my_color, "Checking the visible position"
+        if not self._tracker.turn_known:
+            return None, my_color, "Turn unconfirmed. Select White or Black in Turn."
+        self._visible_position = board.copy(stack=False)
+        self._locked_orientation = det.orientation
+        return board, my_color, ""
+
+    @staticmethod
+    def _visible_move(board: chess.Board, det: DetectedBoard, move: chess.Move) -> bool:
+        if move not in board.legal_moves:
+            return False
+        for square in (move.from_square, move.to_square):
+            rank, file = chess.square_rank(square), chess.square_file(square)
+            index = (7 - rank) * 8 + file
+            if det.visible_squares and not det.visible_squares[index]:
+                return False
+            if det.sq_probs is not None:
+                piece = board.piece_at(square)
+                probability = det.sq_probs[index, CLASS_TO_IDX[piece.symbol() if piece else "1"]]
+                if probability < 0.52:
+                    return False
+        return True
+
+    def _confirmed_result(self, board: chess.Board, det: DetectedBoard, result: Optional[EvalResult]):
+        if result is None or result.fen != board.fen():
+            return None
+        lines = []
+        for line in result.lines:
+            verified = []
+            position = board.copy(stack=False)
+            for uci in line.moves:
+                try:
+                    move = chess.Move.from_uci(uci)
+                except (TypeError, ValueError):
+                    break
+                if move not in position.legal_moves or not verified and not self._visible_move(board, det, move):
+                    break
+                verified.append(move.uci())
+                position.push(move)
+            if verified:
+                lines.append(replace(line, moves=verified))
+        if not lines:
+            return None
+        return replace(result, lines=lines, best_move=lines[0].moves[0], evaluation=lines[0].evaluation)
+
+    @staticmethod
+    def _thumbnail(image: Image.Image) -> np.ndarray:
+        return np.asarray(image.resize((96, 96), Image.BILINEAR), dtype=np.int16)
+
+    @staticmethod
+    def _picture_changed(before: np.ndarray, after: np.ndarray) -> bool:
+        delta = np.abs(before - after)
+        tiles = delta.reshape(8, 12, 8, 12, 3).mean(axis=(1, 3, 4))
+        return float(delta.mean()) > 1.5 or float(tiles.max()) > 6.0
+
+    def _frame_reference(self, image: Image.Image, origin: dict, corners):
+        xs, ys = zip(*corners)
+        x0 = max(origin["left"], int(min(xs)))
+        y0 = max(origin["top"], int(min(ys)))
+        x1 = min(origin["left"] + image.width, int(max(xs)))
+        y1 = min(origin["top"] + image.height, int(max(ys)))
+        rect = {"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0}
+        tile = image.crop((x0 - origin["left"], y0 - origin["top"], x1 - origin["left"], y1 - origin["top"]))
+        return rect, self._thumbnail(tile)
+
+    def _frame_current(self, reference, sct: Optional[mss.MSS] = None) -> bool:
+        rect, before = reference
+        if sct is None:
+            with mss.MSS() as capture:
+                return self._frame_current(reference, capture)
+        return not self._picture_changed(before, self._thumbnail(self._grab_pil(sct, rect)))
 
     def _scan_once_sync(self, cfg: SolverConfig) -> Optional[tuple]:
         """Synchronously capture screen, lock onto a board, and evaluate it."""
@@ -177,119 +382,103 @@ class ScreenWorker(QThread):
                     self._locked_corners = abs_corners
                     self._last_relocate_ts = time.perf_counter()
                     self._last_thumb = None
-                    self._last_detection = det
                     self._missed_frames = 0
-                    return det, abs_corners
+                    return det, abs_corners, self._frame_reference(screen_img, mon, abs_corners)
         return None
 
+    def _fresh_position(self, cfg: SolverConfig):
+        found = self._scan_once_sync(cfg)
+        if found is None:
+            self._reset_lock()
+            self._clear_suggestion("No chessboard visible")
+            return None, "No chessboard visible."
+        det, corners, reference = found
+        det = self._orient_board(det, cfg)
+        board, my_color, error = self._verify_position(det, cfg)
+        if board is None or not self._frame_current(reference):
+            error = error or "Board changed. Wait for it to settle."
+            self._clear_suggestion(error)
+            return None, error
+        return (det, corners, reference, board, my_color), ""
+
     def analyze_for_freefall(self) -> dict:
-        """Return best move, evaluation, and lines for the locked or freshly scanned board."""
+        """Analyze a freshly captured board and publish only moves that still match it."""
+        with self._position_lock:
+            return self._analyze_for_freefall()
+
+    def _analyze_for_freefall(self) -> dict:
         cfg = self.get_config()
-        corners = self._locked_corners
-        det = self._last_detection
-        if not corners or det is None:
-            found = self._scan_once_sync(cfg)
-            if found is None:
-                return {"ok": False, "message": "No chessboard detected on screen."}
-            det, corners = found
+        snapshot, error = self._fresh_position(cfg)
+        if snapshot is None:
+            return {"ok": False, "message": error}
+        result, error = self._analyze_snapshot(cfg, snapshot)
+        if result is None:
+            return {"ok": False, "message": error}
+        return result
 
-        board, my_color = self._tracker.update(
-            det.fen_placement,
-            det.orientation,
-            color_mode=cfg.color_mode,
-            turn_mode=cfg.turn_mode,
-            sq_probs=det.sq_probs,
-            color_grid=det.color_grid,
-            mean_confidence=det.mean_confidence,
-            last_mover=det.last_mover,
-        )
-        res = self._solver.analyze(
-            board=board,
-            my_color=my_color,
-            tracker=self._tracker,
-            play_style=cfg.play_style,
-            multi_lines=cfg.multi_lines,
-            max_depth=cfg.max_depth,
-        )
-        if res is None or not res.best_move:
-            return {"ok": False, "message": "Game over or no legal moves.", "fen": board.fen()}
-
-        self._last_lines = self._lines_payload(res)
+    def _analyze_snapshot(self, cfg, snapshot):
+        det, corners, reference, board, my_color = snapshot
+        result = self._confirmed_result(board, det, self._solver.analyze(
+            board=board, my_color=my_color, tracker=self._tracker,
+            play_style=cfg.play_style, multi_lines=cfg.multi_lines, max_depth=cfg.max_depth,
+        ))
+        if not self._frame_current(reference):
+            self._clear_suggestion("Board changed. Checking again.")
+            return None, "Board changed. Wait for it to settle."
+        if result is None:
+            message = "Game over." if board.is_game_over() else "No move could be verified on the visible board."
+            self._clear_suggestion(message)
+            return None, message
+        self._last_lines = self._lines_payload(result)
         self._last_arrows = self._arrows_payload(self._last_lines)
-        self._auto_ctx = AutoMoveContext(
-            best_move=res.best_move,
-            fen=board.fen(),
-            board_turn=bool(board.turn),
-            my_color=bool(my_color),
-            eval_str=res.evaluation,
-            depth_str=str(res.depth),
-            conf=det.mean_confidence,
-        )
-        self.overlay_updated.emit(corners, det.orientation, res.lines)
-        turn_label = "White" if board.turn else "Black"
-        my_label = "White" if my_color else "Black"
-        self._emit_status(
-            state=f"Freefall Ready ({my_label})",
-            best_move=res.best_move,
-            eval_str=res.evaluation,
-            depth=str(res.depth),
-            fen=board.fen(),
-            turn=turn_label,
-            orientation=my_label,
-            conf=det.mean_confidence,
-        )
-        mv = chess.Move.from_uci(res.best_move)
-        san = board.san(mv) if mv in board.legal_moves else res.best_move
-        return {
-            "ok": True,
-            "best_move": res.best_move,
-            "san": san,
-            "eval": res.evaluation,
-            "depth": res.depth,
-            "fen": board.fen(),
-            "corners": corners,
-            "orientation": det.orientation,
-            "message": f"Best: {san} ({res.best_move}) · Eval {res.evaluation} (D{res.depth})",
-        }
+        best = result.best_move
+        san = board.san(chess.Move.from_uci(best))
+        turn = "White" if board.turn else "Black"
+        side = "White" if my_color else "Black"
+        self.overlay_updated.emit(corners, det.orientation, result.lines)
+        self._emit_status(state=f"Freefall Ready ({side})", best_move=best, eval_str=result.evaluation,
+                          depth=str(result.depth), fen=board.fen(), turn=turn, orientation=side, conf=det.mean_confidence)
+        return {"ok": True, "best_move": best, "san": san, "eval": result.evaluation, "depth": result.depth,
+                "fen": board.fen(), "corners": corners, "orientation": det.orientation,
+                "message": f"Best: {san} ({best}) | Eval {result.evaluation} (D{result.depth})"}, ""
+
+    def _play_snapshot(self, cfg, snapshot, uci: str) -> str:
+        det, corners, reference, board, my_color = snapshot
+        if board.turn != my_color:
+            return "Waiting for your turn."
+        text = str(uci or "").strip()
+        try:
+            move = chess.Move.from_uci(text.lower())
+        except ValueError:
+            try:
+                move = board.parse_san(text)
+            except ValueError:
+                return f"Invalid or illegal move: {uci}"
+        if not self._visible_move(board, det, move):
+            return f"Cannot verify {uci} on the visible board."
+        if not self._frame_current(reference):
+            self._clear_suggestion("Board changed. Checking again.")
+            return "Board changed. Wait for it to settle."
+        method = "Drag" if str(cfg.move_method).lower().startswith("d") else "Click"
+        result = self._auto_player.play_move(corners, det.orientation, move.uci(), method=method)
+        return f"Played {board.san(move)} ({move.uci()})" if result.ok else f"Move failed: {result.reason}"
 
     def play_uci_on_locked_board(self, uci: str) -> str:
-        """Validate and click/drag a requested UCI move on the locked (or scanned) board."""
-        cfg = self.get_config()
-        if not self._locked_corners or self._last_detection is None:
-            found = self._scan_once_sync(cfg)
-            if found is None:
-                return "No chessboard detected on screen yet."
-        corners = self._locked_corners
-        det = self._last_detection
-        if not corners or det is None:
-            return "No chessboard locked on screen yet."
-
-        board = self.current_board()
-        move_str = str(uci or "").strip().lower()
-        san_label = move_str
-        if board is not None:
-            try:
-                mv = chess.Move.from_uci(move_str)
-            except ValueError:
-                try:
-                    mv = board.parse_san(uci)
-                    move_str = mv.uci()
-                except ValueError:
-                    return f"Invalid move: {uci}"
-            if mv not in board.legal_moves:
-                return f"Illegal move in current position: {uci}"
-            san_label = board.san(mv)
-
-        method = "Drag" if str(cfg.move_method).lower().startswith("d") else "Click"
-        res = self._auto_player.play_move(corners, det.orientation, move_str, method=method)
-        return f"Played {san_label} ({move_str})" if res.ok else f"Move failed: {res.reason}"
+        with self._position_lock:
+            cfg = self.get_config()
+            snapshot, error = self._fresh_position(cfg)
+            return self._play_snapshot(cfg, snapshot, uci) if snapshot is not None else error
 
     def play_cached_best_move(self) -> str:
-        info = self.analyze_for_freefall()
-        if not info.get("ok"):
-            return str(info.get("message") or "No best move computed yet.")
-        play_msg = self.play_uci_on_locked_board(info["best_move"])
-        return f"{play_msg} · {info['eval']}"
+        with self._position_lock:
+            cfg = self.get_config()
+            snapshot, error = self._fresh_position(cfg)
+            if snapshot is None:
+                return error
+            if snapshot[3].turn != snapshot[4]:
+                return "Waiting for your turn."
+            result, error = self._analyze_snapshot(cfg, snapshot)
+            return self._play_snapshot(cfg, snapshot, result["best_move"]) if result is not None else error
 
     def update_config(self, **kwargs) -> None:
         with self._cfg_lock:
@@ -313,7 +502,10 @@ class ScreenWorker(QThread):
         self._locked_corners = None
         self._last_thumb = None
         self._last_eval_key = None
-        self._last_detection = None
+        self._visible_position = None
+        self._locked_orientation = None
+        self._ema_probs = None
+        self._tracker = GameStateTracker()
         self._missed_frames = 0
         self._last_lines = []
         self._last_arrows = []
@@ -427,17 +619,16 @@ class ScreenWorker(QThread):
                 self._last_move_uci = ""
         self._prev_board = board.copy(stack=False)
 
-    def _evaluate_and_emit(self, det: DetectedBoard, abs_corners: List[List[float]], cfg: SolverConfig) -> None:
-        board, my_color = self._tracker.update(
-            det.fen_placement,
-            det.orientation,
-            color_mode=cfg.color_mode,
-            turn_mode=cfg.turn_mode,
-            sq_probs=det.sq_probs,
-            color_grid=det.color_grid,
-            mean_confidence=det.mean_confidence,
-            last_mover=det.last_mover,
-        )
+    def _evaluate_and_emit(self, det: DetectedBoard, abs_corners: List[List[float]], cfg: SolverConfig,
+                           fresh: Optional[Callable[[], bool]] = None) -> None:
+        det = self._orient_board(det, cfg)
+        board, my_color, error = self._verify_position(det, cfg)
+        if board is None:
+            self._clear_suggestion(error)
+            return
+        if fresh is not None and not fresh():
+            self._clear_suggestion("Board changed. Checking again.")
+            return
         self._track_move_history(det.fen_placement, board)
         turn_label = "White" if board.turn else "Black"
         my_label = "White" if my_color else "Black"
@@ -471,22 +662,27 @@ class ScreenWorker(QThread):
             cfg.max_depth,
             cfg.only_my_turn,
             my_color,
+            det.orientation,
+            tuple(tuple(point) for point in abs_corners),
         )
         if eval_key == self._last_eval_key and not self._config_dirty:
             # Position did not change. Give auto-play a chance to retry a click
             # that apparently did not register, subject to the debounce gate.
             if cfg.auto_play and self._auto_ctx is not None:
-                self._try_auto_play(cfg, abs_corners, det.orientation, self._auto_ctx)
+                self._try_auto_play(cfg, abs_corners, det.orientation, self._auto_ctx, fresh)
             return
 
-        res: Optional[EvalResult] = self._solver.analyze(
+        res = self._confirmed_result(board, det, self._solver.analyze(
             board=board,
             my_color=my_color,
             tracker=self._tracker,
             play_style=cfg.play_style,
             multi_lines=cfg.multi_lines,
             max_depth=cfg.max_depth,
-        )
+        ))
+        if self.get_config() != cfg or fresh is not None and not fresh():
+            self._clear_suggestion("Board or settings changed. Checking again.")
+            return
         self._last_eval_key = eval_key
         self._config_dirty = False
 
@@ -499,7 +695,7 @@ class ScreenWorker(QThread):
             self._auto_ctx = None
             self.overlay_cleared.emit()
             self._emit_status(
-                state="Game Over / No Moves",
+                state="Game over" if board.is_game_over() else "No move verified on the visible board",
                 fen=fen,
                 turn=turn_label,
                 orientation=det.orientation.capitalize(),
@@ -535,7 +731,7 @@ class ScreenWorker(QThread):
                 conf=det.mean_confidence,
             )
             self._auto_ctx = ctx
-            self._try_auto_play(cfg, abs_corners, det.orientation, ctx)
+            self._try_auto_play(cfg, abs_corners, det.orientation, ctx, fresh)
         else:
             self._auto_gate.reset()
             self._auto_ctx = None
@@ -561,6 +757,7 @@ class ScreenWorker(QThread):
         corners: List[List[float]],
         orientation: str,
         ctx: AutoMoveContext,
+        fresh: Optional[Callable[[], bool]] = None,
     ) -> None:
         """Execute the engine move with human-like mouse input, with strict debouncing."""
         if not cfg.auto_play:
@@ -570,6 +767,9 @@ class ScreenWorker(QThread):
         if self._stop_flag or not live.running or not live.auto_play:
             return
 
+        if fresh is not None and not fresh():
+            self._clear_suggestion("Board changed. Checking again.")
+            return
         method = "Drag" if str(live.move_method).lower().startswith("d") else "Click"
         verdict = self._auto_gate.claim((ctx.fen, ctx.best_move, method), time.perf_counter())
         if verdict == "exhausted":
@@ -621,24 +821,25 @@ class ScreenWorker(QThread):
         with mss.MSS() as sct:
             while not self._stop_flag:
                 try:
-                    self._tick(sct)
+                    with self._position_lock:
+                        self._tick(sct)
                 except Exception as exc:
                     self._reset_lock()
-                    self.overlay_cleared.emit()
-                    self._emit_status(state=f"Recovering: {str(exc)[:32]}")
+                    self._clear_suggestion(f"Recovering: {str(exc)[:32]}")
                     time.sleep(0.4)
 
     def _tick(self, sct: mss.MSS) -> None:
         cfg = self.get_config()
         if not cfg.running:
             self._reset_lock()
-            self.overlay_cleared.emit()
-            self._emit_status(state="Paused")
+            self._clear_suggestion("Paused")
             time.sleep(0.15)
             return
 
         monitors = sct.monitors
         if len(monitors) <= 1:
+            self._reset_lock()
+            self._clear_suggestion("Screen unavailable")
             time.sleep(0.3)
             return
 
@@ -656,41 +857,44 @@ class ScreenWorker(QThread):
 
             if gx1 - gx0 < 100 or gy1 - gy0 < 100:
                 self._reset_lock()
+                self._clear_suggestion("Board left the screen")
                 return
 
             crop_rect = {"left": gx0, "top": gy0, "width": gx1 - gx0, "height": gy1 - gy0}
             crop_img = self._grab_pil(sct, crop_rect)
-            thumb = np.asarray(crop_img.resize((96, 96), Image.BILINEAR), dtype=np.int16)
+            thumb = self._thumbnail(crop_img)
 
-            need_recheck = self._config_dirty or (now - self._last_relocate_ts > 2.8)
+            need_recheck = (self._config_dirty or now - self._last_relocate_ts > 2.8
+                            or self._visible_position is None and now - self._last_classify_ts >= 0.25)
             changed = False
             if self._last_thumb is None or self._last_thumb.shape != thumb.shape:
                 changed = True
             else:
-                diff = float(np.mean(np.abs(thumb - self._last_thumb)))
-                if diff > 1.8:
-                    changed = True
+                changed = self._picture_changed(self._last_thumb, thumb)
 
             if not changed and not need_recheck:
-                time.sleep(0.11)
+                time.sleep(0.045)
                 return
 
             if changed:
-                # Wait briefly for piece move animations to settle so we don't classify mid-flight pieces
                 prev_t = thumb
-                for _ in range(3):
-                    time.sleep(0.075)
+                for _ in range(4):
+                    time.sleep(0.028)
                     if self._stop_flag or not self.get_config().running:
                         return
                     crop_img = self._grab_pil(sct, crop_rect)
-                    next_t = np.asarray(crop_img.resize((96, 96), Image.BILINEAR), dtype=np.int16)
-                    step_diff = float(np.mean(np.abs(next_t - prev_t)))
+                    next_t = self._thumbnail(crop_img)
+                    still = not self._picture_changed(prev_t, next_t)
                     prev_t = next_t
-                    if step_diff < 0.75:
+                    if still:
                         break
+                else:
+                    self._last_thumb = None
+                    return
                 thumb = prev_t
             self._last_thumb = thumb
 
+            self._last_classify_ts = now
             local_corners = [[c[0] - gx0, c[1] - gy0] for c in self._locked_corners]
 
             det: Optional[DetectedBoard] = None
@@ -707,9 +911,9 @@ class ScreenWorker(QThread):
 
             if det is not None:
                 self._missed_frames = 0
-                self._last_detection = det
-                self._evaluate_and_emit(det, self._locked_corners, cfg)
-                time.sleep(0.08)
+                reference = self._frame_reference(crop_img, crop_rect, self._locked_corners)
+                self._evaluate_and_emit(det, self._locked_corners, cfg, lambda: self._frame_current(reference, sct))
+                time.sleep(0.03)
                 return
 
             reloc_det = self._detector.detect_on_image(crop_img)
@@ -717,17 +921,18 @@ class ScreenWorker(QThread):
                 self._missed_frames = 0
                 self._locked_corners = [[c[0] + gx0, c[1] + gy0] for c in reloc_det.corners]
                 self._last_relocate_ts = time.perf_counter()
-                self._last_detection = reloc_det
-                self._evaluate_and_emit(reloc_det, self._locked_corners, cfg)
-                time.sleep(0.08)
+                reference = self._frame_reference(crop_img, crop_rect, self._locked_corners)
+                self._evaluate_and_emit(reloc_det, self._locked_corners, cfg, lambda: self._frame_current(reference, sct))
+                time.sleep(0.03)
                 return
 
             self._missed_frames += 1
+            self._last_thumb = None
+            self._clear_suggestion("Board temporarily unreadable")
             if self._missed_frames >= 2:
                 self._reset_lock()
-                self.overlay_cleared.emit()
-                self._emit_status(state="Scanning screen...")
-            time.sleep(0.15)
+                self._clear_suggestion("Scanning screen...")
+            time.sleep(0.08)
             return
 
         # Case 2: Scanning monitors for any chessboard
@@ -750,12 +955,12 @@ class ScreenWorker(QThread):
                 self._locked_corners = abs_corners
                 self._last_relocate_ts = time.perf_counter()
                 self._last_thumb = None
-                self._last_detection = det
                 self._missed_frames = 0
-                self._evaluate_and_emit(det, abs_corners, cfg)
+                reference = self._frame_reference(screen_img, mon, abs_corners)
+                self._evaluate_and_emit(det, abs_corners, cfg, lambda: self._frame_current(reference, sct))
                 found = True
                 break
 
         if not found:
             self.overlay_cleared.emit()
-            time.sleep(0.28)
+            time.sleep(0.12)

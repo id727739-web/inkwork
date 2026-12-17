@@ -24,6 +24,15 @@
       this.trainingPinned = false;
       this.voiceQueue = [];
       this._pollTimer = null;
+      this._sqNodes = null;
+      this._arrowNodes = null;
+      this._lastArrowSig = '';
+      this._aureliaProfile = global.BOARD_ASSIST_DATA?.profile || null;
+      this._aureliaWorker = null;
+      this._aureliaSeq = 0;
+      this._aureliaPending = new Map();
+      this._aureliaAutoTimer = null;
+      this._aureliaAutoOn = false;
       this.voice = new global.FreefallVoiceSession({
         final: text => this._queueSpeech(text),
         interim: text => { this.root.querySelector('#ff-live-transcript').textContent = text; },
@@ -54,15 +63,17 @@
         <div class="ff-shell">
           <header class="ff-hero">
             <div class="ff-hero-id">
-              <img src="assist/icons/emblem.png" alt="Freefall" class="ff-emblem">
+              <img src="assist/icons/emblem.png" alt="Skydive Freefall" class="ff-emblem">
               <div>
-                <h1>Freefall</h1>
-                <p>Start live voice once to control your coach board or a paired phone while you speak.</p>
+                <h1>Skydive · Freefall</h1>
+                <p>Powered by GitHub Aurelia Self Engine — zero on-phone AI models, clean smooth mobile moves.</p>
               </div>
             </div>
             <div class="ff-hero-badges">
               <span class="ff-pill" id="ff-web-status">Ready</span>
-              <span class="ff-pill green" id="ff-web-train-pill">Brain Gen 1</span>
+              <span class="ff-pill green" id="ff-aurelia-pill">Aurelia Gen 1</span>
+              <span class="ff-pill" id="ff-web-train-pill">Brain Gen 1</span>
+              <button type="button" class="ff-emergency-off" id="ff-emergency-off" title="Emergency stop &amp; power off">⏻ Power Off</button>
             </div>
           </header>
 
@@ -85,7 +96,7 @@
                 <button type="button" class="ff-chip" data-cmd="analyze">🔍 Analyze</button>
                 <button type="button" class="ff-chip" data-cmd="Nf3">♞ Play Nf3</button>
                 <button type="button" class="ff-chip" data-cmd="castle kingside">♜ Castle O-O</button>
-                <button type="button" class="ff-chip" data-cmd="auto play on">⚡ Auto-play game</button>
+                <button type="button" class="ff-chip" id="ff-auto-play" aria-pressed="false">Start Auto Play</button>
                 <button type="button" class="ff-chip" data-cmd="start training">🧠 Start training</button>
                 <button type="button" class="ff-chip" data-cmd="stop training">⏸ Stop training</button>
                 <button type="button" class="ff-chip" data-cmd="train 10 games">🚀 Train 10 games</button>
@@ -195,6 +206,7 @@
       `;
 
       this._bindEvents();
+      this._initAurelia();
       global.FreefallArchive.latest(40).then(entries => {
         for (const entry of entries.reverse()) this._renderLog(entry.kind, entry.text, entry.at, true);
       }).catch(() => this._setStatus('Saved conversation is unavailable', false));
@@ -232,6 +244,7 @@
 
     _bindEvents() {
       const q = id => this.root.querySelector('#' + id);
+      q('ff-emergency-off')?.addEventListener('click', () => this.emergencyStop());
       q('ff-web-run').addEventListener('click', () => this.runCommand(q('ff-web-input').value));
       q('ff-web-input').addEventListener('keydown', e => {
         if (e.key === 'Enter') {
@@ -272,6 +285,7 @@
           this.runCommand(cmd);
         });
       }
+      q('ff-auto-play').addEventListener('click', () => this.setPracticeAutoPlay());
       q('ff-btn-hint').addEventListener('click', () => this.runCommand('analyze'));
       q('ff-btn-undo').addEventListener('click', () => this.runCommand('undo'));
       q('ff-btn-flip').addEventListener('click', () => this.runCommand('flip board'));
@@ -299,6 +313,164 @@
       keyInput.addEventListener('input', () => {
         try { sessionStorage.setItem('inkwork.freefall.apikey', keyInput.value.trim()); } catch {}
       });
+    }
+
+    async setPracticeAutoPlay(enabled) {
+      this.mount();
+      const lab = await this._ensureLabMounted();
+      if (!lab) return;
+      const next = enabled ?? !(this._aureliaAutoOn || lab.autoPlay);
+      this._stopAureliaAuto();
+      if (next) {
+        if (lab.playChess.isGameOver() || lab.playRecorded) lab._startNewPlayGame(true);
+        if (global.AureliaEngine) {
+          this._startAureliaAuto(lab);
+        } else {
+          lab._startAutoPlay();
+        }
+      } else {
+        lab._stopAutoPlay();
+      }
+      this.refresh();
+      return this._reply(next ? 'Auto Play started with Aurelia Self Engine.' : 'Practice Auto Play stopped.',
+        next ? 'Auto Play on' : 'Auto Play off');
+    }
+
+    _initAurelia() {
+      const applyProfile = (prof) => {
+        if (!prof || typeof prof !== 'object') return;
+        this._aureliaProfile = prof;
+        const pill = this.root?.querySelector('#ff-aurelia-pill');
+        if (pill) pill.textContent = `Aurelia Gen ${prof.generation || 1} · GitHub`;
+        if (this._aureliaWorker) {
+          try { this._aureliaWorker.postMessage({ cmd: 'profile', profile: prof }); } catch {}
+        }
+      };
+      if (this._aureliaProfile) applyProfile(this._aureliaProfile);
+      const urls = [
+        'assist/data/engine_profile.json',
+        'https://raw.githubusercontent.com/id727739-web/inkwork/main/assist/data/engine_profile.json'
+      ];
+      (async () => {
+        for (const u of urls) {
+          try {
+            const r = await fetch(u + '?_t=' + Date.now(), { cache: 'no-store' });
+            if (r.ok) { applyProfile(await r.json()); break; }
+          } catch {}
+        }
+      })();
+      if (typeof Worker !== 'undefined' && location.protocol !== 'file:' && !this._aureliaWorker) {
+        try {
+          const w = new Worker('assist/js/engine-worker.js');
+          w.onmessage = (ev) => {
+            const d = ev.data || {};
+            if (d.type === 'ready' || d.type === 'profile-ack' || d.type === 'progress') return;
+            const p = this._aureliaPending.get(d.jobId);
+            if (!p) return;
+            this._aureliaPending.delete(d.jobId);
+            if (d.type === 'error') p.reject(new Error(d.error || 'Aurelia worker error'));
+            else p.resolve(d.result);
+          };
+          w.onerror = () => {
+            for (const [, p] of this._aureliaPending) p.reject(new Error('worker error'));
+            this._aureliaPending.clear();
+            this._aureliaWorker = null;
+          };
+          this._aureliaWorker = w;
+          if (this._aureliaProfile) w.postMessage({ cmd: 'profile', profile: this._aureliaProfile });
+        } catch {}
+      }
+    }
+
+    _callAurelia(fen, choose = false, opts = {}) {
+      const profile = this._aureliaProfile || global.AureliaEngine?.DEFAULT_PROFILE;
+      const payload = {
+        cmd: 'analyze',
+        choose: !!choose,
+        fen,
+        style: opts.style || 'Human',
+        profile,
+        maxDepth: opts.maxDepth || 3,
+        movetimeMs: opts.movetimeMs || 280,
+        multiPv: opts.multiPv || 3,
+        useBook: opts.useBook !== false
+      };
+      if (this._aureliaWorker) {
+        const jobId = ++this._aureliaSeq;
+        return new Promise((resolve, reject) => {
+          this._aureliaPending.set(jobId, { resolve, reject });
+          try { this._aureliaWorker.postMessage({ ...payload, jobId }); }
+          catch (err) { this._aureliaPending.delete(jobId); reject(err); }
+        });
+      }
+      if (global.AureliaEngine) {
+        return Promise.resolve(
+          choose ? global.AureliaEngine.chooseMove(fen, payload) : global.AureliaEngine.analyze(fen, payload)
+        );
+      }
+      return Promise.resolve(null);
+    }
+
+    _startAureliaAuto(lab) {
+      this._aureliaAutoOn = true;
+      const step = async () => {
+        if (!this._aureliaAutoOn || !lab || lab.playChess.isGameOver()) {
+          this._aureliaAutoOn = false;
+          this.refresh();
+          return;
+        }
+        const fen = lab.playChess.fen();
+        const res = await this._callAurelia(fen, true, { style: 'Human', maxDepth: 3, movetimeMs: 220, multiPv: 3 }).catch(() => null);
+        if (!this._aureliaAutoOn || lab.playChess.fen() !== fen) return;
+        const uci = res?.move;
+        if (uci) {
+          const mvObj = { from: uci.slice(0, 2), to: uci.slice(2, 4), ...(uci[4] ? { promotion: uci[4] } : {}) };
+          const legal = lab.playChess.moves({ verbose: true }).find(m => m.from === mvObj.from && m.to === mvObj.to && (!mvObj.promotion || m.promotion === mvObj.promotion));
+          if (legal) {
+            this.arrow = { from: legal.from, to: legal.to };
+            lab.playChess.move(legal);
+            lab.lastPlayMove = legal;
+            lab._renderPlayBoard?.();
+            this.refresh();
+          }
+        }
+        if (this._aureliaAutoOn && !lab.playChess.isGameOver()) {
+          this._aureliaAutoTimer = setTimeout(step, 520);
+        } else {
+          this._aureliaAutoOn = false;
+          this.refresh();
+        }
+      };
+      this._aureliaAutoTimer = setTimeout(step, 180);
+    }
+
+    _stopAureliaAuto() {
+      this._aureliaAutoOn = false;
+      if (this._aureliaAutoTimer) {
+        clearTimeout(this._aureliaAutoTimer);
+        this._aureliaAutoTimer = null;
+      }
+    }
+
+    emergencyStop() {
+      this._stopAureliaAuto();
+      this.stopVoice();
+      this._stopSpeaking();
+      this.hide();
+      const lab = this._lab();
+      if (lab) {
+        lab._stopAutoPlay?.();
+        this._setTrainingActive(false, lab);
+      }
+      if (this._aureliaWorker) {
+        try { this._aureliaWorker.terminate(); } catch {}
+        this._aureliaWorker = null;
+      }
+      this.fleet?.goOffline?.();
+      this._setStatus('Power Off', false);
+      this._log('system', 'Emergency power off activated.');
+      try { global.InkworkAndroidBridge?.powerOff?.(); } catch {}
+      return 'Powered off.';
     }
 
     _setTrainingActive(on, lab) {
@@ -674,15 +846,10 @@
         return this._reply(`Playing as ${side}.`, `Side: ${side}`);
       }
       if (lab && /\b(?:auto\s*play\s*on|enable\s+auto|auto\s+on|play\s+full\s+game|play\s+yourself|watch\s+game|auto\s*play)\b/.test(low) && !low.includes('off') && !low.includes('stop')) {
-        if (lab.playChess.isGameOver()) lab._startNewPlayGame(true);
-        lab._startAutoPlay();
-        this.refresh();
-        return this._reply('Auto-play enabled — Freefall is playing the game.', 'Auto-Play ON');
+        return this.setPracticeAutoPlay(true);
       }
       if (lab && /\b(?:auto\s*play\s*off|disable\s+auto|auto\s+off|stop\s+auto)\b/.test(low)) {
-        lab._stopAutoPlay();
-        this.refresh();
-        return this._reply('Auto-play disabled.', 'Auto-Play OFF');
+        return this.setPracticeAutoPlay(false);
       }
 
       // 2b. Prioritize Trading Tower commands before generic chess analysis
@@ -693,10 +860,23 @@
         }
       }
 
-      // 3. Chess Analysis & Moves
+      // 3. Chess Analysis & Moves (Aurelia Self Engine)
+      if (low === 'power off' || low === 'emergency off' || low === 'emergency stop') {
+        return this.emergencyStop();
+      }
       if (lab && /\b(?:analyze|analyse|hint|best\s+move\?|what'?s\s+the\s+best\s+move|eval|evaluation|who\s+is\s+winning)\b/.test(low) && !low.includes('play best')) {
         if (lab.playChess.isGameOver()) {
           return this._reply('Game is already over. Say "new game" to start again.');
+        }
+        const aur = await this._callAurelia(lab.playChess.fen(), false, { style: 'Strong', maxDepth: 3, movetimeMs: 260, multiPv: 3 }).catch(() => null);
+        if (aur?.bestMove) {
+          const from = aur.bestMove.slice(0, 2);
+          const to = aur.bestMove.slice(2, 4);
+          const mvObj = lab.playChess.moves({ verbose: true }).find(m => m.from === from && m.to === to) || { from, to, san: aur.bestMove };
+          this.arrow = { from, to };
+          this._lastAureliaEval = aur.evaluation || '0.00';
+          this.refresh();
+          return this._reply(`Aurelia Gen ${this._aureliaProfile?.generation || 1}: Best ${mvObj.san} (${from}→${to}) · Eval ${this._lastAureliaEval}`, `Best ${mvObj.san} (${this._lastAureliaEval})`);
         }
         const best = lab.trainer.brain.chooseBotMove(lab.playChess, global.ChessBots.BOT_MAP.magnus, 'play', 220);
         const cp = lab.trainer.brain.evaluateFast(lab.playChess, true);
@@ -716,12 +896,21 @@
         if (lab.playChess.turn() !== lab.playerColor) {
           await lab._triggerBotMove();
         }
-        const chosen = lab.trainer.brain.chooseBotMove(lab.playChess, global.ChessBots.BOT_MAP.magnus, 'play', 220);
+        const aur = await this._callAurelia(lab.playChess.fen(), true, { style: 'Human', maxDepth: 3, movetimeMs: 260, multiPv: 3 }).catch(() => null);
+        let chosen = null;
+        if (aur?.move) {
+          const from = aur.move.slice(0, 2);
+          const to = aur.move.slice(2, 4);
+          const promo = aur.move[4] || '';
+          chosen = lab.playChess.moves({ verbose: true }).find(m => m.from === from && m.to === to && (!promo || m.promotion === promo)) || null;
+          if (aur.bestEvaluation || aur.evaluation) this._lastAureliaEval = aur.bestEvaluation || aur.evaluation;
+        }
+        if (!chosen) chosen = lab.trainer.brain.chooseBotMove(lab.playChess, global.ChessBots.BOT_MAP.magnus, 'play', 220);
         if (chosen) {
           this.arrow = { from: chosen.from, to: chosen.to };
           lab._executeHumanMove(chosen);
           this.refresh();
-          return this._reply(`Played ${chosen.san} (${chosen.from}→${chosen.to}).`, `Played ${chosen.san}`);
+          return this._reply(`Aurelia played ${chosen.san} (${chosen.from}→${chosen.to}).`, `Played ${chosen.san}`);
         }
       }
 
@@ -856,6 +1045,12 @@
 
     refresh() {
       const lab = this._lab();
+      const autoButton = this.root.querySelector('#ff-auto-play');
+      const autoActive = !!(this._aureliaAutoOn || lab?.autoPlay);
+      if (autoButton && lab) {
+        autoButton.textContent = autoActive ? 'Stop Auto Play' : 'Start Auto Play';
+        autoButton.setAttribute('aria-pressed', String(autoActive));
+      }
       if (!lab || !this.mounted) return;
       const q = id => this.root.querySelector('#' + id);
 
@@ -875,8 +1070,9 @@
       trBadge.className = 'ff-pill ' + (activeNow ? 'green' : '');
       q('ff-tr-toggle').textContent = (this.trainingPinned && trOn) ? 'Pause Training' : 'Start Training';
 
-      q('ff-board-opp').textContent = `${lab.playBot.name} (${lab.playBot.id === 'brain' ? Math.round(brain.elo) : lab.playBot.elo})`;
+      q('ff-board-opp').textContent = `Aurelia Self Engine (Gen ${this._aureliaProfile?.generation || 1})`;
       let st = lab.playChess.turn() === lab.playerColor ? 'Your turn' : `${lab.playBot.name} thinking…`;
+      if (this._aureliaAutoOn) st = 'Aurelia Auto Play active';
       if (lab.playChess.isCheckmate()) st = `Checkmate · ${lab.playChess.turn() === 'w' ? 'Black' : 'White'} wins!`;
       else if (lab.playChess.isDraw()) st = 'Draw';
       else if (lab.playChess.isCheck()) st += ' · Check!';
@@ -884,52 +1080,65 @@
 
       const evalSide = brain.evaluateFast(lab.playChess, true);
       const whiteCp = lab.playChess.turn() === 'w' ? evalSide : -evalSide;
-      q('ff-web-eval').textContent = 'Eval ' + (whiteCp >= 0 ? '+' : '') + (whiteCp / 100).toFixed(2);
+      q('ff-web-eval').textContent = 'Eval ' + (this._lastAureliaEval || ((whiteCp >= 0 ? '+' : '') + (whiteCp / 100).toFixed(2)));
       q('ff-web-opening').textContent = global.ChessTrainer.detectOpening(lab.playChess.history());
 
       const boardEl = q('ff-web-board');
-      boardEl.replaceChildren();
+      if (!this._sqNodes || this._sqNodes.length !== 64 || !boardEl.contains(this._sqNodes[0].cell)) {
+        boardEl.replaceChildren();
+        this._sqNodes = [];
+        for (let idx = 0; idx < 64; idx++) {
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'ff-sq light';
+          const span = document.createElement('span');
+          span.className = 'ff-piece';
+          cell.append(span);
+          const item = { cell, span, sq: '', cls: '', glyph: '', pieceCls: '' };
+          cell.addEventListener('click', () => {
+            if (item.sq) this._handleBoardClick(item.sq);
+          });
+          this._sqNodes.push(item);
+          boardEl.append(cell);
+        }
+      }
+
       const pos = lab.playChess.board();
       const targetSet = new Set(this.legalTargets.map(m => m.to));
+      let idx = 0;
       for (let vr = 0; vr < 8; vr++) {
         for (let vc = 0; vc < 8; vc++) {
           const r = lab.boardFlipped ? 7 - vr : vr;
           const c = lab.boardFlipped ? 7 - vc : vc;
           const sq = FILES[c] + (8 - r);
           const pc = pos[r][c];
-          const cell = document.createElement('button');
-          cell.type = 'button';
-          cell.className = 'ff-sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
-          if (this.selectedSq === sq) cell.classList.add('selected');
-          if (lab.lastPlayMove && (lab.lastPlayMove.from === sq || lab.lastPlayMove.to === sq)) cell.classList.add('last');
-          if (targetSet.has(sq)) cell.classList.add(pc ? 'cap' : 'dot');
-          if (pc) {
-            const span = document.createElement('span');
-            span.className = 'ff-piece ' + pc.color;
-            span.textContent = UNICODE[pc.color + pc.type];
-            cell.append(span);
+          const item = this._sqNodes[idx++];
+          item.sq = sq;
+          let cls = 'ff-sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+          if (this.selectedSq === sq) cls += ' selected';
+          if (lab.lastPlayMove && (lab.lastPlayMove.from === sq || lab.lastPlayMove.to === sq)) cls += ' last';
+          if (targetSet.has(sq)) cls += pc ? ' cap' : ' dot';
+          if (item.cls !== cls) {
+            item.cls = cls;
+            item.cell.className = cls;
           }
-          cell.addEventListener('click', () => this._handleBoardClick(sq));
-          boardEl.append(cell);
+          const glyph = pc ? UNICODE[pc.color + pc.type] : '';
+          const pieceCls = pc ? ('ff-piece ' + pc.color) : 'ff-piece';
+          if (item.glyph !== glyph) {
+            item.glyph = glyph;
+            item.span.textContent = glyph;
+          }
+          if (item.pieceCls !== pieceCls) {
+            item.pieceCls = pieceCls;
+            item.span.className = pieceCls;
+          }
         }
       }
 
       const svg = q('ff-web-arrows');
-      svg.replaceChildren();
-      if (this.arrow) {
-        const coords = sqName => {
-          const f = FILES.indexOf(sqName[0]);
-          const r = 8 - Number(sqName[1]);
-          const vc = lab.boardFlipped ? 7 - f : f;
-          const vr = lab.boardFlipped ? 7 - r : r;
-          return { x: vc * 100 + 50, y: vr * 100 + 50 };
-        };
-        const a = coords(this.arrow.from);
-        const b = coords(this.arrow.to);
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const ux = dx / dist, uy = dy / dist;
-        const ns = 'http://www.w3.org/2000/svg';
+      const ns = 'http://www.w3.org/2000/svg';
+      if (!this._arrowNodes || !svg.contains(this._arrowNodes.line)) {
+        svg.replaceChildren();
         const defs = document.createElementNS(ns, 'defs');
         const marker = document.createElementNS(ns, 'marker');
         marker.setAttribute('id', 'ff-arrow-head');
@@ -945,16 +1154,40 @@
         marker.append(path);
         defs.append(marker);
         const line = document.createElementNS(ns, 'line');
-        line.setAttribute('x1', String(a.x + ux * 14));
-        line.setAttribute('y1', String(a.y + uy * 14));
-        line.setAttribute('x2', String(b.x - ux * 16));
-        line.setAttribute('y2', String(b.y - uy * 16));
         line.setAttribute('stroke', '#34d399');
         line.setAttribute('stroke-width', '15');
         line.setAttribute('stroke-linecap', 'round');
         line.setAttribute('stroke-opacity', '0.86');
         line.setAttribute('marker-end', 'url(#ff-arrow-head)');
         svg.append(defs, line);
+        this._arrowNodes = { line };
+        this._lastArrowSig = '';
+      }
+      const sig = this.arrow ? `${this.arrow.from}-${this.arrow.to}-${lab.boardFlipped ? 1 : 0}` : 'none';
+      if (sig !== this._lastArrowSig) {
+        this._lastArrowSig = sig;
+        const line = this._arrowNodes.line;
+        if (!this.arrow) {
+          line.style.display = 'none';
+        } else {
+          const coords = sqName => {
+            const f = FILES.indexOf(sqName[0]);
+            const r = 8 - Number(sqName[1]);
+            const vc = lab.boardFlipped ? 7 - f : f;
+            const vr = lab.boardFlipped ? 7 - r : r;
+            return { x: vc * 100 + 50, y: vr * 100 + 50 };
+          };
+          const a = coords(this.arrow.from);
+          const b = coords(this.arrow.to);
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const ux = dx / dist, uy = dy / dist;
+          line.setAttribute('x1', String(a.x + ux * 14));
+          line.setAttribute('y1', String(a.y + uy * 14));
+          line.setAttribute('x2', String(b.x - ux * 16));
+          line.setAttribute('y2', String(b.y - uy * 16));
+          line.style.display = '';
+        }
       }
     }
   }

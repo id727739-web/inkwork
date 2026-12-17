@@ -3,13 +3,18 @@ package com.boardassist.universal
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.util.Base64
@@ -50,9 +55,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREFS_NAME = "board_assist_prefs"
         private const val KEY_SITE_URL = "site_url"
+        private const val KEY_CUSTOM_URL = "custom_url"
         private const val DEFAULT_ASSIST_URL = "https://id727739-web.github.io/inkwork/assist/"
-        private const val DEFAULT_FREEFALL_URL = "https://inkwork.psacard.online/#freefall"
-        private const val DEFAULT_INKWORK_URL = "https://inkwork.psacard.online/#chess"
+        private const val DEFAULT_FREEFALL_URL = "https://id727739-web.github.io/inkwork/#freefall"
+        private const val DEFAULT_INKWORK_URL = "https://id727739-web.github.io/inkwork/#chess"
     }
 
     private lateinit var webView: WebView
@@ -62,6 +68,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var toggleBarBtn: TextView
     private var barVisible = true
     private var currentUrl = DEFAULT_FREEFALL_URL
+    private var isPoweringOff = false
+    private var powerReceiverRegistered = false
+    private val powerOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SHUTDOWN -> performPowerOff("Phone turned off")
+            }
+        }
+    }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pendingWebPermission: PermissionRequest? = null
@@ -149,7 +164,15 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        currentUrl = prefs.getString(KEY_SITE_URL, DEFAULT_FREEFALL_URL) ?: DEFAULT_FREEFALL_URL
+        val savedUrl = prefs.getString(KEY_SITE_URL, null)
+        val isCustom = prefs.getBoolean(KEY_CUSTOM_URL, false)
+        currentUrl = if (isCustom && !savedUrl.isNullOrBlank()) {
+            savedUrl
+        } else if (savedUrl != null && savedUrl.startsWith("https://id727739-web.github.io/inkwork/")) {
+            savedUrl
+        } else {
+            DEFAULT_FREEFALL_URL
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -160,12 +183,12 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.rgb(15, 23, 42))
-            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
         }
 
         statusLabel = TextView(this).apply {
-            text = "♞ Inkwork GitHub"
-            textSize = 13.5f
+            text = "♞ Skydive"
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(248, 250, 252))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -174,29 +197,29 @@ class MainActivity : AppCompatActivity() {
         fun makeChip(label: String, bg: Int, onClick: () -> Unit): TextView {
             return TextView(this).apply {
                 text = label
-                textSize = 12f
+                textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(248, 250, 252))
-                setBackgroundColor(bg)
-                setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+                background = GradientDrawable().apply {
+                    setColor(bg)
+                    cornerRadius = dp(8f).toFloat()
+                }
+                setPadding(dp(9f), dp(6f), dp(9f), dp(6f))
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 )
-                lp.leftMargin = dp(6f)
+                lp.leftMargin = dp(5f)
                 layoutParams = lp
                 setOnClickListener { onClick() }
             }
         }
 
-        val assistBtn = makeChip("Assist", Color.rgb(34, 197, 94)) {
-            loadSiteUrl(DEFAULT_ASSIST_URL, save = true)
-        }
-        val freefallBtn = makeChip("Freefall", Color.rgb(16, 185, 129)) {
+        val freefallBtn = makeChip("Skydive", Color.rgb(16, 185, 129)) {
             loadSiteUrl(DEFAULT_FREEFALL_URL, save = true)
         }
-        val inkBtn = makeChip("Inkwork", Color.rgb(59, 130, 246)) {
-            loadSiteUrl(DEFAULT_INKWORK_URL, save = true)
+        val assistBtn = makeChip("Assist", Color.rgb(34, 197, 94)) {
+            loadSiteUrl(DEFAULT_ASSIST_URL, save = true)
         }
         val speakBtn = makeChip("Mic", Color.rgb(139, 92, 246)) {
             triggerVoiceInput()
@@ -212,15 +235,18 @@ class MainActivity : AppCompatActivity() {
             topBar.visibility = View.GONE
             Toast.makeText(this, "Press Back once to show bar", Toast.LENGTH_SHORT).show()
         }
+        val powerOffBtn = makeChip("OFF", Color.rgb(220, 38, 38)) {
+            performPowerOff("Emergency power off")
+        }
 
         topBar.addView(statusLabel)
-        topBar.addView(assistBtn)
         topBar.addView(freefallBtn)
-        topBar.addView(inkBtn)
+        topBar.addView(assistBtn)
         topBar.addView(speakBtn)
         topBar.addView(urlBtn)
         topBar.addView(reloadBtn)
         topBar.addView(toggleBarBtn)
+        topBar.addView(powerOffBtn)
         root.addView(topBar)
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -237,6 +263,7 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(7, 13, 26))
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            overScrollMode = View.OVER_SCROLL_NEVER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -265,6 +292,7 @@ class MainActivity : AppCompatActivity() {
                     "start-live" -> startLiveSpeech()
                     "stop-live" -> liveSpeech.stop()
                     "stop-speaking" -> tts?.stop()
+                    "power-off" -> performPowerOff("Emergency power off")
                     "backup-begin", "backup-part", "backup-end" -> receiveBackup(payload)
                     "speak" -> {
                         val text = payload.optString("text").take(300)
@@ -339,6 +367,7 @@ class MainActivity : AppCompatActivity() {
                        startLiveSpeech: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'start-live'})),
                        stopLiveSpeech: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'stop-live'})),
                        stopSpeaking: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'stop-speaking'})),
+                       powerOff: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'power-off'})),
                        speak: text => InkworkNativeSpeech.postMessage(JSON.stringify({action:'speak', text})),
                        saveBackup(name, bytes) {
                          if (bytes.length > 64 * 1024 * 1024) throw Error('Open Inkwork in your browser to save backups larger than 64 MB.');
@@ -410,14 +439,22 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        val powerFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SHUTDOWN)
+        }
+        ContextCompat.registerReceiver(this, powerOffReceiver, powerFilter, ContextCompat.RECEIVER_EXPORTED)
+        powerReceiverRegistered = true
+
         loadSiteUrl(currentUrl, save = false)
     }
 
-    private fun loadSiteUrl(url: String, save: Boolean) {
-        currentUrl = url.trim().ifEmpty { DEFAULT_ASSIST_URL }
+    private fun loadSiteUrl(url: String, save: Boolean, custom: Boolean = false) {
+        currentUrl = url.trim().ifEmpty { DEFAULT_FREEFALL_URL }
         if (save) {
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                 .putString(KEY_SITE_URL, currentUrl)
+                .putBoolean(KEY_CUSTOM_URL, custom)
                 .apply()
         }
         webView.loadUrl(currentUrl)
@@ -430,13 +467,13 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("GitHub Pages / Server URL")
-            .setMessage("Enter the Inkwork Board Assist URL:")
+            .setMessage("Enter the Inkwork Board Assist / Skydive URL:")
             .setView(input)
             .setPositiveButton("Open") { _, _ ->
-                loadSiteUrl(input.text.toString(), save = true)
+                loadSiteUrl(input.text.toString(), save = true, custom = true)
             }
             .setNeutralButton("Reset Default") { _, _ ->
-                loadSiteUrl(DEFAULT_ASSIST_URL, save = true)
+                loadSiteUrl(DEFAULT_FREEFALL_URL, save = true, custom = false)
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -572,17 +609,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun performPowerOff(reason: String) {
+        runOnUiThread {
+            if (isPoweringOff) return@runOnUiThread
+            isPoweringOff = true
+            liveSpeech.stop()
+            tts?.stop()
+            if (::webView.isInitialized) {
+                runCatching {
+                    webView.evaluateJavascript(
+                        "try{window.InkworkFreefall?.emergencyStop?.();window.BoardAssistEmergencyOff?.();}catch(e){}",
+                        null
+                    )
+                    webView.stopLoading()
+                    webView.onPause()
+                    webView.pauseTimers()
+                }
+            }
+            Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
+            finishAndRemoveTask()
+        }
+    }
+
     override fun onStop() {
         liveSpeech.stop()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) {
+            performPowerOff("Phone turned off")
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
+        if (powerReceiverRegistered) {
+            powerReceiverRegistered = false
+            runCatching { unregisterReceiver(powerOffReceiver) }
+        }
         if (!choosingBackup) clearBackup()
         tts?.stop()
         tts?.shutdown()
         tts = null
-        webView.destroy()
+        if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
 }

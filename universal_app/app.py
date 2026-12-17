@@ -112,12 +112,18 @@ def make_app_icon() -> QIcon:
 class DashboardWindow(QMainWindow):
     """Embedded view of the Universal Board Assist website dashboard (local HTTP server)."""
 
-    def __init__(self, url: str, icon: QIcon, parent=None):
+    def __init__(self, url: str, practice_url: str, icon: QIcon, parent=None):
         super().__init__(parent)
-        from PyQt6.QtWebEngineCore import QWebEnginePage  # noqa: F401
+        from pathlib import Path
+
+        from PyQt6.QtWidgets import QFileDialog, QMessageBox, QToolBar
+        from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile
         from PyQt6.QtWebEngineWidgets import QWebEngineView
 
-        self._url = url
+        self._url = practice_url
+        self._analysis_url = url
+        self._practice_url = practice_url
+        self._pending_practice = []
         self._loaded = False
         self._pending_status: dict | None = None
         self._allow_close = False
@@ -140,17 +146,80 @@ class DashboardWindow(QMainWindow):
                 return super().acceptNavigationRequest(nav_url, nav_type, is_main_frame)
 
         self._view = QWebEngineView(self)
-        self._page = _DashboardPage(self._view)
+        self._profile = QWebEngineProfile("InkworkAssistant", self)
+        self._page = _DashboardPage(self._profile, self._view)
+        practice_origin = QUrl(practice_url)
+
+        def microphone_permission(permission):
+            origin = permission.origin()
+            practice = self._page.url().path() == "/practice/"
+            allowed = (practice and origin.scheme() == practice_origin.scheme()
+                       and origin.host() == practice_origin.host() and origin.port() == practice_origin.port()
+                       and permission.permissionType() == QWebEnginePermission.PermissionType.MediaAudioCapture)
+            if allowed and QMessageBox.question(self, "Microphone", "Allow Freefall to use your microphone?") == QMessageBox.StandardButton.Yes:
+                permission.grant()
+            else:
+                permission.deny()
+
+        def save_download(download):
+            path, _ = QFileDialog.getSaveFileName(self, "Save Inkwork download", download.downloadFileName())
+            if not path:
+                download.cancel()
+                return
+            file = Path(path)
+            download.setDownloadDirectory(str(file.parent))
+            download.setDownloadFileName(file.name)
+            download.accept()
+
+        self._page.permissionRequested.connect(microphone_permission)
+        self._profile.downloadRequested.connect(save_download)
         self._page.renderProcessTerminated.connect(self._on_render_terminated)
         self._view.setPage(self._page)
         self._view.loadFinished.connect(self._on_load_finished)
         self.setCentralWidget(self._view)
-        self._view.load(QUrl(url))
+        shortcuts = QToolBar("Board views", self)
+        shortcuts.setMovable(False)
+        shortcuts.addAction("Freefall Practice", self.open_practice)
+        shortcuts.addAction("Screen Analysis", self.open_analysis)
+        self.addToolBar(shortcuts)
+        self._view.load(QUrl(self._url))
 
     def _on_load_finished(self, ok: bool) -> None:
         self._loaded = bool(ok)
-        if ok and self._pending_status is not None:
-            self._flush_status()
+        if ok:
+            self._flush_practice_commands()
+            if self._pending_status is not None:
+                self._flush_status()
+
+    def open_practice(self, command: str = "") -> None:
+        if isinstance(command, str) and command:
+            self._pending_practice.append(command)
+        self.show_and_raise()
+        if self._url != self._practice_url:
+            self._url = self._practice_url
+            self._loaded = False
+            self._view.load(QUrl(self._url))
+        elif self._loaded:
+            self._flush_practice_commands()
+
+    def open_analysis(self) -> None:
+        if self._url != self._analysis_url:
+            self._url = self._analysis_url
+            self._loaded = False
+            self._view.load(QUrl(self._url))
+
+    def _flush_practice_commands(self) -> None:
+        if self._page.url().path() != "/practice/" or not self._pending_practice:
+            return
+        commands, self._pending_practice = self._pending_practice, []
+        data = json.dumps(commands)
+        self._page.runJavaScript(
+            "(async () => { const ui = window.InkworkFreefall; if (!ui) return;"
+            "if (location.hash !== '#freefall') location.hash = '#freefall'; ui.mount();"
+            "for (const command of " + data + ") {"
+            "if (command === 'toggle-practice-auto') await ui.setPracticeAutoPlay();"
+            "else await ui.runCommand(command); } })();"
+        )
 
     def _on_render_terminated(self, status, exit_code) -> None:
         self._loaded = False
@@ -213,7 +282,9 @@ class DashboardWindow(QMainWindow):
 class ControlWindow(QMainWindow):
     """Compact dark floating control bar for Universal Board Assist."""
 
-    auto_changed = pyqtSignal(bool)
+    practice_requested = pyqtSignal(str)
+    screen_auto_requested = pyqtSignal(bool)
+    screen_auto_changed = pyqtSignal(bool)
     dashboard_requested = pyqtSignal()
     freefall_feedback = pyqtSignal(str)
     freefall_target = pyqtSignal(int, int, str, bool)
@@ -224,7 +295,7 @@ class ControlWindow(QMainWindow):
         self._overlay = overlay
         self._monitors = monitors
         self._running = False
-        self._auto_enabled = True
+        self._screen_auto = False
         self._current_fen = ""
         self._drag_pos = None
         self._freefall_busy = False
@@ -255,7 +326,7 @@ class ControlWindow(QMainWindow):
         self._worker.status_updated.connect(self._on_status)
         self.freefall_feedback.connect(self._on_freefall_feedback)
         self.freefall_target.connect(self._on_freefall_target)
-        self.set_auto_enabled(True)
+        self.screen_auto_requested.connect(self.set_screen_auto)
 
     def _ensure_stealth(self) -> int:
         aff_ctrl = apply_win32_window_flags(
@@ -383,13 +454,17 @@ class ControlWindow(QMainWindow):
         hdr.addStretch()
 
         self._hide_btn = QPushButton("Hide")
-        self._hide_btn.setFixedWidth(48)
+        self._hide_btn.setFixedWidth(44)
         self._hide_btn.clicked.connect(self.hide)
         hdr.addWidget(self._hide_btn)
 
-        quit_btn = QPushButton("×")
-        quit_btn.setFixedWidth(26)
-        quit_btn.clicked.connect(QApplication.instance().quit)
+        quit_btn = QPushButton("OFF")
+        quit_btn.setFixedWidth(40)
+        quit_btn.setToolTip("Emergency Power Off: stop all scanning/auto-play and exit")
+        quit_btn.setStyleSheet(
+            "background-color: #dc2626; color: #ffffff; border: 1px solid #f87171; border-radius: 7px; padding: 5px 6px; font-weight: 800;"
+        )
+        quit_btn.clicked.connect(self.emergency_power_off)
         hdr.addWidget(quit_btn)
         root.addLayout(hdr)
 
@@ -439,6 +514,16 @@ class ControlWindow(QMainWindow):
         self._turn_cb.currentTextChanged.connect(lambda v: self._worker.update_config(turn_mode=v))
         row_ct.addWidget(self._turn_cb)
         root.addLayout(row_ct)
+        board_row = QHBoxLayout()
+        board_row.addWidget(QLabel("Board bottom:"))
+        view = QComboBox()
+        view.addItem("Auto", "Auto")
+        view.addItem("White at bottom", "White")
+        view.addItem("Black at bottom", "Black")
+        view.setToolTip("Which color is physically at the bottom of the board. Use My Side to choose your pieces.")
+        view.currentIndexChanged.connect(lambda _index: self._worker.update_config(board_orientation=view.currentData()))
+        board_row.addWidget(view)
+        root.addLayout(board_row)
 
         # Monitor & Lines
         row_ml = QHBoxLayout()
@@ -474,33 +559,28 @@ class ControlWindow(QMainWindow):
         chk_row.addWidget(engine_lbl)
         root.addLayout(chk_row)
 
-        # Auto mode row (enabled by default: plays your moves with human-like mouse input)
         auto_row = QHBoxLayout()
-        self._auto_btn = QPushButton("Auto Mode: ON (F9)")
+        self._auto_btn = QPushButton("Screen Click: OFF (F9)")
         self._auto_btn.setObjectName("autoBtn")
         self._auto_btn.setCheckable(True)
-        self._auto_btn.setChecked(True)
-        self._auto_btn.setProperty("active", True)
         self._auto_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._auto_btn.setToolTip(
-            "Automatically plays the best move on your turn using human-like mouse clicks or drags. "
-            "Toggle with F9."
-        )
-        self._auto_btn.clicked.connect(self._on_auto_btn_clicked)
+        self._auto_btn.setToolTip("Start scanning and click the detected board on your turn. Press F9 to stop.")
+        self._auto_btn.clicked.connect(self.set_screen_auto)
         auto_row.addWidget(self._auto_btn, stretch=2)
 
-        auto_row.addWidget(QLabel("Mouse:"))
         self._mouse_cb = QComboBox()
-        self._mouse_cb.addItem("Clicks", "Click")
+        self._mouse_cb.addItem("Click", "Click")
         self._mouse_cb.addItem("Drag", "Drag")
-        self._mouse_cb.setToolTip(
-            "Clicks: click the piece, then its destination square. Drag: press, drag, and release."
-        )
+        self._mouse_cb.setToolTip("Choose how moves are entered on the detected board.")
         self._mouse_cb.currentIndexChanged.connect(
-            lambda _i: self._worker.update_config(move_method=str(self._mouse_cb.currentData()))
+            lambda _index: self._worker.update_config(move_method=self._mouse_cb.currentData())
         )
         auto_row.addWidget(self._mouse_cb, stretch=1)
         root.addLayout(auto_row)
+
+        practice_btn = QPushButton("Practice Auto Play")
+        practice_btn.clicked.connect(self.toggle_practice_auto)
+        root.addWidget(practice_btn)
 
         # Opacity slider
         self._op_lbl = QLabel("Arrow Opacity: 70%")
@@ -595,27 +675,25 @@ class ControlWindow(QMainWindow):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
-    def _on_auto_btn_clicked(self, checked: bool) -> None:
-        self.set_auto_enabled(bool(checked))
-
-    def is_auto_enabled(self) -> bool:
-        return self._auto_enabled
-
-    def set_auto_enabled(self, enabled: bool) -> None:
+    def set_screen_auto(self, enabled: bool) -> None:
         enabled = bool(enabled)
-        changed = enabled != self._auto_enabled
-        self._auto_enabled = enabled
-        if hasattr(self, "_auto_btn"):
-            self._auto_btn.setChecked(enabled)
-            self._auto_btn.setText(f"Auto Mode: {'ON' if enabled else 'OFF'} (F9)")
-            self._auto_btn.setProperty("active", enabled)
-            self._refresh_btn_styles()
+        changed = enabled != self._screen_auto
+        self._screen_auto = enabled
+        self._auto_btn.setChecked(enabled)
+        self._auto_btn.setText(f"Screen Click: {'ON' if enabled else 'OFF'} (F9)")
+        self._auto_btn.setProperty("active", enabled)
         self._worker.update_config(auto_play=enabled)
+        if enabled and not self._running:
+            self.toggle_running()
+        self._refresh_btn_styles()
         if changed:
-            self.auto_changed.emit(enabled)
+            self.screen_auto_changed.emit(enabled)
 
     def toggle_auto(self) -> None:
-        self.set_auto_enabled(not self._auto_enabled)
+        self.set_screen_auto(not self._screen_auto)
+
+    def toggle_practice_auto(self) -> None:
+        self.practice_requested.emit("toggle-practice-auto")
 
     def _set_style(self, name: str) -> None:
         for k, btn in self._style_btns.items():
@@ -640,6 +718,13 @@ class ControlWindow(QMainWindow):
             QApplication.clipboard().setText(self._current_fen)
             self._status_lbl.setText("FEN copied to clipboard")
 
+    def emergency_power_off(self) -> None:
+        self._running = False
+        self._screen_auto = False
+        self._worker.update_config(running=False, auto_play=False)
+        self._overlay.clear_overlay()
+        QApplication.instance().quit()
+
     def toggle_running(self) -> None:
         self._running = not self._running
         self._worker.update_config(running=self._running)
@@ -647,6 +732,8 @@ class ControlWindow(QMainWindow):
         self._start_btn.setProperty("running", self._running)
         self._refresh_btn_styles()
         if not self._running:
+            if self._screen_auto:
+                self.set_screen_auto(False)
             self._overlay.clear_overlay()
 
     def _on_status(self, info: dict) -> None:
@@ -670,22 +757,20 @@ class ControlWindow(QMainWindow):
         QTimer.singleShot(1800, self._overlay.clear_freefall_target)
 
     def _handle_freefall_chess_action(self, action: str, arg: str) -> str:
-        if action == "chess_move":
-            return self._worker.play_uci_on_locked_board(arg)
-        if arg == "best_move":
-            return self._worker.play_cached_best_move()
+        if action == "chess_move" or arg == "best_move":
+            if self._running:
+                if action == "chess_move":
+                    return self._worker.play_uci_on_locked_board(arg)
+                return self._worker.play_cached_best_move()
+            self.practice_requested.emit("play " + arg if action == "chess_move" else "play best move")
+            return "Sent to the Freefall practice board"
         if arg == "analyze":
             info = self._worker.analyze_for_freefall()
             return str(info.get("message") or "Analysis complete")
-        if arg == "auto_on":
-            QTimer.singleShot(0, lambda: self.set_auto_enabled(True))
-            return "Auto Mode ON"
-        if arg == "auto_off":
-            QTimer.singleShot(0, lambda: self.set_auto_enabled(False))
-            return "Auto Mode OFF"
-        if arg == "toggle_auto":
-            QTimer.singleShot(0, self.toggle_auto)
-            return "Toggled Auto Mode"
+        if arg in ("auto_on", "auto_off", "toggle_auto"):
+            enabled = arg == "auto_on" or arg == "toggle_auto" and not self._screen_auto
+            self.screen_auto_requested.emit(enabled)
+            return "Screen Click enabled" if enabled else "Screen Click disabled"
         if arg == "start":
             if not self._running:
                 QTimer.singleShot(0, self.toggle_running)
@@ -703,9 +788,9 @@ class ControlWindow(QMainWindow):
             QTimer.singleShot(0, lambda s=style_name: self._set_style(s))
             return f"Style set to {style_name}"
         if arg in ("method_click", "method_drag"):
-            idx = 1 if arg == "method_drag" else 0
-            QTimer.singleShot(0, lambda i=idx: self._mouse_cb.setCurrentIndex(i))
-            return f"Mouse method: {'Drag' if idx == 1 else 'Clicks'}"
+            method = "Click" if arg == "method_click" else "Drag"
+            self._worker.update_config(move_method=method)
+            return f"Screen move method: {method}"
         return "Done"
 
     def _run_freefall_input(self) -> None:
@@ -865,8 +950,14 @@ def _run_self_check() -> int:
                 if resp.status != 200:
                     raise RuntimeError(f"Dashboard worker returned HTTP {resp.status}")
             with opener.open(server.origin + "/downloads/UniversalBoardAssist.apk", timeout=8) as resp:
-                if resp.status != 200 or len(resp.read(2048)) == 0:
+                if resp.status != 200 or not resp.read():
                     raise RuntimeError("Dashboard APK download unavailable")
+            with opener.open(server.practice_url, timeout=8) as resp:
+                if resp.status != 200 or b"freefall-web.js" not in resp.read():
+                    raise RuntimeError("Bundled Freefall practice board is unavailable")
+            with opener.open(server.origin + "/practice/freefall-web.js", timeout=8) as resp:
+                if b"setPracticeAutoPlay" not in resp.read():
+                    raise RuntimeError("The practice Auto Play control is missing")
             site_url = server.url
 
         ff = FreefallAgent()
@@ -944,16 +1035,15 @@ def main() -> int:
     app.installEventFilter(stealth_filter)
     worker = ScreenWorker(detector)
     ctrl = ControlWindow(worker, overlay, monitors)
-    if "--no-auto" in sys.argv:
-        ctrl.set_auto_enabled(False)
 
     # Embedded website dashboard (served locally from the bundled assist/ directory)
     server: DashboardServer | None = None
     dashboard: DashboardWindow | None = None
     try:
-        server = DashboardServer(freefall_handler=ctrl.handle_bridge_freefall)
+        server = DashboardServer(port=8797, freefall_handler=ctrl.handle_bridge_freefall)
         server.start()
-        dashboard = DashboardWindow(server.url, icon)
+        dashboard = DashboardWindow(server.url, server.practice_url, icon)
+        ctrl.practice_requested.connect(dashboard.open_practice)
         worker.status_updated.connect(dashboard.push_status)
         ctrl.dashboard_requested.connect(dashboard.show_and_raise)
         if "--no-dashboard" not in sys.argv:
@@ -966,11 +1056,12 @@ def main() -> int:
     menu = QMenu()
     act_toggle = menu.addAction("Start / Stop (F8)")
     act_toggle.triggered.connect(ctrl.toggle_running)
-    act_auto = menu.addAction("Auto Mode (F9)")
+    act_auto = menu.addAction("Screen Auto Click (F9)")
     act_auto.setCheckable(True)
-    act_auto.setChecked(ctrl.is_auto_enabled())
-    act_auto.triggered.connect(ctrl.set_auto_enabled)
-    ctrl.auto_changed.connect(act_auto.setChecked)
+    act_auto.triggered.connect(ctrl.set_screen_auto)
+    ctrl.screen_auto_changed.connect(act_auto.setChecked)
+    act_practice = menu.addAction("Practice Auto Play")
+    act_practice.triggered.connect(ctrl.toggle_practice_auto)
     act_dash = menu.addAction("Open Website Dashboard")
     act_dash.triggered.connect(
         (lambda: dashboard.show_and_raise()) if dashboard is not None else (lambda: None)
@@ -988,7 +1079,7 @@ def main() -> int:
     )
     tray.show()
 
-    # Global hotkeys: F8 = start/stop scanning, F9 = auto mode, F10 = Freefall voice
+    # Global hotkeys: F8 = start/stop scanning, F9 = screen auto click, F10 = Freefall voice
     hk_ids: list[int] = []
     try:
         u32 = ctypes.windll.user32
@@ -1011,8 +1102,6 @@ def main() -> int:
         app.installNativeEventFilter(hk_filter)
 
     worker.start()
-    # Auto-start scanning immediately on launch (Auto Mode is ON by default)
-    ctrl.toggle_running()
 
     exit_code = app.exec()
     for hk_id in hk_ids:

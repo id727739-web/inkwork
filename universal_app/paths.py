@@ -40,6 +40,25 @@ def site_path(*parts: str) -> Path:
     return sibling_assist.joinpath(*parts)
 
 
+PRACTICE_FILES = (
+    "index.html", "styles.css", "ink.js", "qrcode.js", "sql-asm.js", "sync.js", "app.js",
+    "Kalam-Regular.woff2", "Kalam-LICENSE.txt", "QRCODE-LICENSE.txt", "SQLJS-LICENSE.txt",
+    "freefall-web.js", "freefall-screen.js", "freefall-voice.js", "freefall-archive.js", "phone-fleet-ui.js",
+    "chess/chess.css", "chess/chess.js", "chess/bots.js", "chess/brain.js", "chess/vision.js",
+    "chess/trainer.js", "chess/features.js", "chess/chess-ui.js", "chess/online-arena.js",
+    "chess/online-players.js", "chess/pretrained-brain.json", "chess/stockfish.js", "chess/stockfish.wasm",
+    "chess/assets/chess-emblem.jpg", "chess/assets/coach-avatar.jpg", "chess/assets/chess-banner.jpg",
+    "chess/assets/coach-pro.jpg", "chess/assets/coach-tactician.jpg",
+    "chess/assets/coach-beginner.jpg", "chess/assets/vision-ai.jpg",
+)
+
+
+def practice_path() -> Path:
+    if getattr(sys, "frozen", False):
+        return resource_root() / "practice"
+    return Path(__file__).resolve().parent.parent
+
+
 def profile_path() -> Path:
     """Trained Aurelia Self Engine profile; overridable with BOARD_ASSIST_PROFILE."""
     env = os.environ.get("BOARD_ASSIST_PROFILE")

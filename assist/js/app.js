@@ -540,7 +540,7 @@
   }
 
   function scannerArrowsFromPayload(payload) {
-    if (Array.isArray(payload.preview_arrows) && payload.preview_arrows.length) return payload.preview_arrows;
+    if (Array.isArray(payload.preview_arrows)) return payload.preview_arrows;
     const arrows = [];
     const lines = Array.isArray(payload.lines) ? payload.lines : [];
     lines.slice(0, 3).forEach((line, idx) => {
@@ -555,17 +555,18 @@
 
   function scannerToLive(state) {
     const p = scanner.payload || {};
-    const lines = Array.isArray(p.lines) ? p.lines.map((l) => ({ moves: Array.isArray(l.moves) ? l.moves : [], evaluation: l.evaluation || "-" })) : [];
-    const arrows = scannerArrowsFromPayload(p);
+    const confirmed = typeof p.fen === "string" && !!p.fen.trim();
+    const lines = confirmed && Array.isArray(p.lines) ? p.lines.map((l) => ({ moves: Array.isArray(l.moves) ? l.moves : [], evaluation: l.evaluation || "-" })) : [];
+    const arrows = confirmed ? scannerArrowsFromPayload(p) : [];
     return {
       active: !!p.running,
       status: p.running ? (p.state || "scanning") : "paused",
       game_index: (state.live && state.live.game_index) || 0,
       opponent: "Desktop scanner",
       color: p.orientation ? String(p.orientation).toLowerCase() : "",
-      moves: Array.isArray(p.moves) ? p.moves : [],
-      fen: p.fen || START_FEN,
-      last_move: p.last_move || "",
+      moves: confirmed && Array.isArray(p.moves) ? p.moves : [],
+      fen: confirmed ? p.fen : "8/8/8/8/8/8/8/8 w - - 0 1",
+      last_move: confirmed ? p.last_move || "" : "",
       preview_arrows: arrows,
       lines,
       eval: p.eval || "-",
@@ -580,7 +581,7 @@
 
   function getDisplayLive() {
     if (demo.state) return { state: demo.state, live: demo.state.live, source: "demo" };
-    if (scanner.attached && scanner.payload && scanner.payload.fen) {
+    if (scanner.attached && scanner.payload) {
       return { state: store.state, live: scannerToLive(store.state), source: "scanner" };
     }
     return { state: store.state, live: store.state.live, source: "cloud" };
@@ -636,7 +637,7 @@
 
     const sub = $("#live-board-sub");
     if (source === "demo") sub.textContent = "Local self-play demo \u00b7 quota rules mirrored, no cloud state changed";
-    else if (source === "scanner") sub.textContent = "Desktop scanner bridge \u00b7 live FEN and arrows streamed from the embedded app";
+    else if (source === "scanner") sub.textContent = live.scanner.fen ? "Desktop scanner: current board" : "Waiting for a confirmed desktop board";
     else sub.textContent = "Cloud state from assist/data/state.json \u00b7 flicker-free DOM/SVG updates";
 
     const opponent = live.opponent || (source === "demo" ? "Aurelia demo" : "Waiting for opponent");
@@ -1844,10 +1845,29 @@
       renderAll();
       toast(ok ? "Training data reloaded." : "Showing bundled training data.", ok ? "ok" : "");
     });
+    const emergencyBtn = $("#btn-emergency-off");
+    if (emergencyBtn) emergencyBtn.addEventListener("click", () => window.BoardAssistEmergencyOff());
 
     const hash = (location.hash || "").replace(/^#/, "");
     if (hash && $('.view[data-view="' + hash + '"]')) switchTab(hash);
   }
+
+  window.BoardAssistEmergencyOff = function () {
+    stopDemo();
+    play.requestId++;
+    play.thinking = false;
+    if (engineClient && engineClient.worker) {
+      try { engineClient.worker.terminate(); } catch (_e) {}
+      engineClient.worker = null;
+    }
+    try { window.InkworkAndroidBridge?.stopLiveSpeech?.(); } catch (_e) {}
+    try { window.InkworkAndroidBridge?.stopSpeaking?.(); } catch (_e) {}
+    if (window.BoardAssistDesktop && typeof window.BoardAssistDesktop.sendFreefall === "function") {
+      try { window.BoardAssistDesktop.sendFreefall({ command: "stop" }); } catch (_e) {}
+    }
+    setFreefallStatus("Emergency power off activated.", "err");
+    try { window.InkworkAndroidBridge?.powerOff?.(); } catch (_e) {}
+  };
 
   window.BoardAssistDesktop = {
     pushStatus(payload) {

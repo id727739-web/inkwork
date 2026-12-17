@@ -186,7 +186,7 @@ class WorkerStatusPayloadTests(unittest.TestCase):
                     evaluation="+0.35",
                     lines=[
                         EngineLine(moves=["e2e4", "e7e5"], evaluation="+0.35", cp=35),
-                        EngineLine(moves=["d2d4", "d7d5"], evaluation="+0.22", cp=22),
+                        EngineLine(moves=["g1f3", "h8h7"], evaluation="+0.22", cp=22),
                     ],
                     best_move="e2e4",
                 )
@@ -225,12 +225,11 @@ class WorkerStatusPayloadTests(unittest.TestCase):
         self.assertTrue(last["running"])
         self.assertFalse(last["auto"])
         self.assertEqual(last["style"], "Strong")
-        self.assertEqual(last["best_move"], "e2e4")
+        self.assertEqual(last["best_move"], "g1f3")
         self.assertEqual(last["moves"], ["e2e4", "e7e5"])
         self.assertEqual(last["last_move"], "e7e5")
-        self.assertEqual(len(last["lines"]), 2)
-        self.assertEqual(last["preview_arrows"][0]["uci"], "e2e4")
-        self.assertEqual(last["preview_arrows"][1]["uci"], "d2d4")
+        self.assertEqual(last["lines"], [{"moves": ["g1f3"], "evaluation": "+0.22"}])
+        self.assertEqual([arrow["uci"] for arrow in last["preview_arrows"]], ["g1f3"])
         self.assertIn("updated_at", last)
         self.assertNotIn("cloud", last)
 
@@ -303,7 +302,7 @@ class DashboardServerTests(unittest.TestCase):
             req = urllib.request.Request(
                 server.origin + "/api/freefall",
                 data=json.dumps({"command": "toggle auto"}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "Origin": server.origin},
                 method="POST",
             )
             with self._opener.open(req, timeout=5) as r:

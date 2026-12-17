@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
+from runpy import run_path
 
 block_cipher = None
 ROOT = Path(SPECPATH).resolve()
@@ -26,6 +27,12 @@ datas = [
     (str(ROOT / "assets" / "models" / "locator.onnx"), "assets/models"),
     (str(WEB_SOURCE), "assist"),
 ]
+
+for asset in run_path(str(ROOT / "paths.py"))["PRACTICE_FILES"]:
+    source = ROOT.parent / asset
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    datas.append((str(source), str(Path("practice") / Path(asset).parent)))
 
 a = Analysis(
     [str(ROOT / "app.py")],

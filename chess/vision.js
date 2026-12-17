@@ -456,7 +456,7 @@
       return { cls: bestCls, confidence };
     }
 
-    // Scan an HTMLImageElement or HTMLCanvasElement -> full FEN + 8x8 grid + box
+    // Scan an HTMLImageElement or HTMLCanvasElement -> full FEN + 8x8 grid + box + occlusion/color info
     scanCanvas(canvas, customBox = null, flipped = false, turn = 'w') {
       this.ensureTrained();
       const box = customBox || this.locateBoard(canvas);
@@ -464,9 +464,10 @@
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const sqSize = box.size / 8;
 
-      const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
-      const confidences = Array.from({ length: 8 }, () => Array(8).fill(1));
-      let confSum = 0;
+      const feats = [];
+      const preds = [];
+      const bgColors = [];
+      const fgLumas = [];
 
       for (let vr = 0; vr < 8; vr++) {
         for (let vc = 0; vc < 8; vc++) {
@@ -474,6 +475,82 @@
           const oy = box.y + vr * sqSize;
           const feat = this.extractSquareFeaturesFromImageData(imgData, ox, oy, sqSize);
           const pred = this.classifySquare(feat);
+          feats.push(feat);
+          preds.push(pred);
+          bgColors.push(feat[10]); // bgLuma
+          fgLumas.push(feat[1]);   // fgAbsLuma
+        }
+      }
+
+      // Auto-calibrate board parity & detect partly covered squares
+      const lightBgs = [], darkBgs = [];
+      for (let i = 0; i < 64; i++) {
+        const vr = Math.floor(i / 8), vc = i % 8;
+        if ((vr + vc) % 2 === 0) lightBgs.push(bgColors[i]);
+        else darkBgs.push(bgColors[i]);
+      }
+      lightBgs.sort((a, b) => a - b);
+      darkBgs.sort((a, b) => a - b);
+      const ref0 = lightBgs[Math.floor(lightBgs.length / 2)] || 0.7;
+      const ref1 = darkBgs[Math.floor(darkBgs.length / 2)] || 0.4;
+      const bgTol = Math.max(0.12, Math.min(0.28, Math.abs(ref0 - ref1) * 0.65));
+
+      const visibleSquares = new Array(64).fill(true);
+      let missingCount = 0;
+      for (let i = 0; i < 64; i++) {
+        const vr = Math.floor(i / 8), vc = i % 8;
+        const expected = (vr + vc) % 2 === 0 ? ref0 : ref1;
+        if (Math.abs(bgColors[i] - expected) > bgTol) {
+          visibleSquares[i] = false;
+          missingCount++;
+        }
+      }
+      let has2x2 = false;
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          if (!visibleSquares[r * 8 + c] && !visibleSquares[r * 8 + c + 1] &&
+              !visibleSquares[(r + 1) * 8 + c] && !visibleSquares[(r + 1) * 8 + c + 1]) {
+            has2x2 = true;
+          }
+        }
+      }
+      const obstructed = missingCount >= 12 || has2x2;
+
+      // Cross-check White vs Black piece luminance across the detected pieces
+      const wLumas = [], bLumas = [];
+      for (let i = 0; i < 64; i++) {
+        if (preds[i].cls === 'empty' || preds[i].confidence < 0.72) continue;
+        if (preds[i].cls[0] === 'w') wLumas.push(fgLumas[i]);
+        else bLumas.push(fgLumas[i]);
+      }
+      if (wLumas.length >= 2 && bLumas.length >= 2) {
+        wLumas.sort((a, b) => a - b);
+        bLumas.sort((a, b) => a - b);
+        const wMed = wLumas[Math.floor(wLumas.length / 2)];
+        const bMed = bLumas[Math.floor(bLumas.length / 2)];
+        if (wMed - bMed > 0.16) {
+          const mid = 0.5 * (wMed + bMed);
+          const margin = 0.08;
+          for (let i = 0; i < 64; i++) {
+            const p = preds[i];
+            if (p.cls === 'empty') continue;
+            if (p.cls[0] === 'b' && fgLumas[i] > mid + margin && p.confidence < 0.88) {
+              preds[i] = { cls: 'w' + p.cls[1], confidence: Math.max(0.55, p.confidence) };
+            } else if (p.cls[0] === 'w' && fgLumas[i] < mid - margin && p.confidence < 0.88) {
+              preds[i] = { cls: 'b' + p.cls[1], confidence: Math.max(0.55, p.confidence) };
+            }
+          }
+        }
+      }
+
+      const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
+      const confidences = Array.from({ length: 8 }, () => Array(8).fill(1));
+      let confSum = 0;
+
+      for (let vr = 0; vr < 8; vr++) {
+        for (let vc = 0; vc < 8; vc++) {
+          const idx = vr * 8 + vc;
+          const pred = preds[idx];
           const r = flipped ? 7 - vr : vr;
           const c = flipped ? 7 - vc : vc;
           grid[r][c] = pred.cls === 'empty' ? null : { color: pred.cls[0], type: pred.cls[1] };
@@ -488,7 +565,9 @@
         grid,
         confidences,
         avgConfidence: Number((confSum / 64).toFixed(3)),
-        box
+        box,
+        obstructed,
+        visibleSquares
       };
     }
 

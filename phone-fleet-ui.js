@@ -128,9 +128,25 @@
       });
       document.addEventListener('visibilitychange', () => { this.pollSoon(); this.refresh(); });
       global.addEventListener('online', () => this.pollSoon());
+      global.addEventListener('pagehide', () => this.goOffline());
       this.paintDevice(this.device ? 'Paired as ' + this.device.label + '.' : '');
       this.acceptLink();
       this.pollSoon();
+    }
+
+    goOffline() {
+      clearTimeout(this.deviceTimer);
+      clearTimeout(this.ownerTimer);
+      if (!this.device?.credential) return;
+      try {
+        fetch(base + '/offline', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + this.device.credential, 'Content-Type': 'application/json' },
+          body: '{}',
+          keepalive: true,
+          credentials: 'omit'
+        }).catch(() => {});
+      } catch {}
     }
 
     q(name) { return this.root.querySelector('[data-fleet="' + name + '"]'); }

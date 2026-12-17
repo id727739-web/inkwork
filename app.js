@@ -36,7 +36,8 @@ let sqliteLibrary;
 let chessLab;
 let freefallWeb;
 let kittTower;
-const localTower = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const localTower = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
+  !location.pathname.startsWith('/practice/');
 let privateTower;
 let pendingTowerSession;
 const towerEndpoint = 'https://inkwork.psacard.online/api/trading-tower';

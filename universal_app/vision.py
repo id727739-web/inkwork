@@ -38,6 +38,7 @@ class DetectedBoard:
     sq_probs: np.ndarray         # (64, 13) White-view softmax probs (row 0 = rank 8 .. row 7 = rank 1)
     color_grid: str              # 64-char White-view occupancy/color ('W', 'B', '.')
     last_mover: Optional[str] = None  # 'w' or 'b' inferred from highlighted last-move squares
+    visible_squares: tuple[bool, ...] = ()  # White-view squares with visible board background
 
 
 def is_valid_board_quad(corners: List[List[float]], img_w: int, img_h: int) -> bool:
@@ -78,36 +79,26 @@ def chessboard_grid_score(warped_rgb: Image.Image) -> float:
     gray = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
 
     sq = BOARD_SIZE // 8  # 32
-    light_vals = []
-    dark_vals = []
-    for r in range(8):
-        y0, y1 = r * sq, (r + 1) * sq
-        for c in range(8):
-            x0, x1 = c * sq, (c + 1) * sq
-            cell = gray[y0:y1, x0:x1]
-            ring = np.concatenate([
-                cell[1:5, 1:-1].ravel(),
-                cell[-5:-1, 1:-1].ravel(),
-                cell[5:-5, 1:5].ravel(),
-                cell[5:-5, -5:-1].ravel(),
-            ])
-            med = float(np.median(ring))
-            if (r + c) % 2 == 0:
-                light_vals.append(med)
-            else:
-                dark_vals.append(med)
-
-    light_arr = np.asarray(light_vals, dtype=np.float32)
-    dark_arr = np.asarray(dark_vals, dtype=np.float32)
+    cells = gray.reshape(8, sq, 8, sq).transpose(0, 2, 1, 3)  # (8, 8, 32, 32)
+    rings = np.concatenate([
+        cells[:, :, 1:5, 1:-1].reshape(8, 8, -1),
+        cells[:, :, -5:-1, 1:-1].reshape(8, 8, -1),
+        cells[:, :, 5:-5, 1:5].reshape(8, 8, -1),
+        cells[:, :, 5:-5, -5:-1].reshape(8, 8, -1),
+    ], axis=2)
+    meds = np.median(rings, axis=2)
+    parity = (np.arange(8)[:, None] + np.arange(8)[None, :]) % 2
+    light_arr = meds[parity == 0]
+    dark_arr = meds[parity == 1]
     diff = abs(float(np.median(light_arr) - np.median(dark_arr)))
     within_std = 0.5 * (float(np.std(light_arr)) + float(np.std(dark_arr)))
 
     parity_snr = diff / max(within_std, 4.0)
-    parity_score = min(1.0, parity_snr / 2.2) * min(1.0, diff / 14.0)
+    parity_score = min(1.0, parity_snr / 2.2) * min(1.0, diff / 12.0)
 
     gx = np.abs(np.diff(gray, axis=1))
     gy = np.abs(np.diff(gray, axis=0))
-    grid_idx = [sq * k - 1 for k in range(1, 8)]
+    grid_idx = np.asarray([sq * k - 1 for k in range(1, 8)])
     non_grid_x = np.delete(np.arange(gx.shape[1]), grid_idx)
     non_grid_y = np.delete(np.arange(gy.shape[0]), grid_idx)
     grid_energy = 0.5 * (float(gx[:, grid_idx].mean()) + float(gy[grid_idx, :].mean()))
@@ -163,50 +154,159 @@ def _probs_to_color_grid(probs_white_view: np.ndarray) -> str:
     return "".join(chars)
 
 
+def visible_board_squares(warped: Image.Image) -> tuple[bool, ...]:
+    """Compare tile border/corner patches to the board's two background colors (vectorized)."""
+    rgb = np.asarray(warped, dtype=np.float32)
+    tile = BOARD_SIZE // 8  # 32
+    cells = rgb.reshape(8, tile, 8, tile, 3).transpose(0, 2, 1, 3, 4).reshape(64, tile, tile, 3)
+    # 8 perimeter 4x4 patches per square avoid center piece bodies & single-corner coordinates
+    patch_coords = (
+        (1, 5, 1, 5), (1, 5, tile - 5, tile - 1),
+        (tile - 5, tile - 1, 1, 5), (tile - 5, tile - 1, tile - 5, tile - 1),
+        (1, 5, 14, 18), (tile - 5, tile - 1, 14, 18),
+        (14, 18, 1, 5), (14, 18, tile - 5, tile - 1),
+    )
+    patches = np.stack([
+        np.median(cells[:, y0:y1, x0:x1, :], axis=(1, 2))
+        for y0, y1, x0, x1 in patch_coords
+    ], axis=1)  # (64, 8, 3)
+    rows = np.repeat(np.arange(8), 8)
+    cols = np.tile(np.arange(8), 8)
+    parity = (rows + cols) % 2
+    refs = np.stack([np.median(patches[parity == side], axis=(0, 1)) for side in (0, 1)])
+    ref_diff = float(np.linalg.norm(refs[0] - refs[1]))
+    tolerance = float(np.clip(max(ref_diff * 0.48, 22.0), 22.0, 44.0))
+    distance = np.linalg.norm(patches - refs[parity, None, :], axis=2)
+
+    positions = np.stack([rows, cols], axis=1)
+    neighborhood = np.max(np.abs(positions[:, None] - positions[None, :]), axis=2)
+    opp_guard = max(12.0, ref_diff * 0.52)
+    for index in range(64):
+        if np.count_nonzero(distance[index] <= tolerance) >= 3:
+            continue
+        peers = (parity == parity[index]) & (neighborhood[index] > 0) & (neighborhood[index] <= 2)
+        local = np.median(patches[peers], axis=(0, 1))
+        if (np.linalg.norm(local - refs[parity[index]]) <= tolerance * 1.45
+                and np.linalg.norm(local - refs[1 - parity[index]]) > opp_guard):
+            distance[index] = np.minimum(distance[index], np.linalg.norm(patches[index] - local, axis=1))
+    return tuple(np.count_nonzero(distance <= tolerance, axis=1) >= 3)
+
+
+def board_is_obstructed(visible: tuple[bool, ...]) -> bool:
+    """Distinguish a covered region from individual selected or highlighted squares."""
+    if len(visible) != 64:
+        return False
+    missing = ~np.asarray(visible, dtype=bool).reshape(8, 8)
+    if int(missing.sum()) >= 12:
+        return True
+    block = missing[:-1, :-1] & missing[1:, :-1] & missing[:-1, 1:] & missing[1:, 1:]
+    return bool(block.any())
+
+
+def _calibrate_piece_colors(warped_rgb: Image.Image, probs_drawn: np.ndarray) -> np.ndarray:
+    """Cross-check piece color (White vs Black) against local interior luminance on colored/tinted boards."""
+    arr = np.asarray(warped_rgb, dtype=np.float32)
+    tile = BOARD_SIZE // 8  # 32
+    cells = arr.reshape(8, tile, 8, tile, 3).transpose(0, 2, 1, 3, 4).reshape(64, tile, tile, 3)
+    rings = np.concatenate([
+        cells[:, 1:4, 1:-1, :].reshape(64, -1, 3),
+        cells[:, -4:-1, 1:-1, :].reshape(64, -1, 3),
+        cells[:, 4:-4, 1:4, :].reshape(64, -1, 3),
+        cells[:, 4:-4, -4:-1, :].reshape(64, -1, 3),
+    ], axis=1)
+    bg_rgb = np.median(rings, axis=1)  # (64, 3)
+    inner = cells[:, 6:26, 6:26, :]  # (64, 20, 20, 3)
+    fg_dist = np.linalg.norm(inner - bg_rgb[:, None, None, :], axis=3)
+    luma = (0.299 * inner[:, :, :, 0] + 0.587 * inner[:, :, :, 1] + 0.114 * inner[:, :, :, 2])
+
+    w_probs = probs_drawn[:, W_IDX].sum(axis=1)
+    b_probs = probs_drawn[:, B_IDX].sum(axis=1)
+    e_probs = probs_drawn[:, E_IDX]
+
+    core_luma = np.full(64, np.nan, dtype=np.float32)
+    for idx in range(64):
+        mask = fg_dist[idx] > 24.0
+        if int(mask.sum()) >= 20:
+            vals = luma[idx][mask]
+            # Top-60% brightest interior pixels separate light-filled white pieces from dark-filled black pieces
+            k = max(6, int(vals.size * 0.40))
+            core_luma[idx] = float(np.mean(np.sort(vals)[-k:]))
+
+    w_samples = core_luma[(w_probs > 0.72) & (e_probs < 0.15) & ~np.isnan(core_luma)]
+    b_samples = core_luma[(b_probs > 0.72) & (e_probs < 0.15) & ~np.isnan(core_luma)]
+    if w_samples.size < 2 or b_samples.size < 2:
+        return probs_drawn
+
+    w_med = float(np.median(w_samples))
+    b_med = float(np.median(b_samples))
+    if w_med - b_med < 36.0:
+        return probs_drawn
+
+    mid = 0.5 * (w_med + b_med)
+    margin = max(16.0, 0.28 * (w_med - b_med))
+    adjusted = probs_drawn.copy()
+    for idx in range(64):
+        cl = core_luma[idx]
+        if np.isnan(cl) or e_probs[idx] > 0.45:
+            continue
+        # Only correct borderline color confusions where visual core luminance strongly contradicts model color
+        if b_probs[idx] > w_probs[idx] and b_probs[idx] < 0.85 and cl > mid + margin:
+            adjusted[idx, W_IDX] *= 1.65
+            adjusted[idx, B_IDX] *= 0.45
+            adjusted[idx] /= max(float(adjusted[idx].sum()), 1e-6)
+        elif w_probs[idx] > b_probs[idx] and w_probs[idx] < 0.85 and cl < mid - margin:
+            adjusted[idx, B_IDX] *= 1.65
+            adjusted[idx, W_IDX] *= 0.45
+            adjusted[idx] /= max(float(adjusted[idx].sum()), 1e-6)
+    return adjusted
+
+
+def _orientation_spatial_score(probs_drawn: np.ndarray, orientation: str) -> float:
+    """Score how well piece layout matches home halves (White at bottom vs Black at bottom)."""
+    pw = probs_drawn[::-1] if orientation == "black" else probs_drawn
+    p_w_idx = CLASSES.index("P")
+    p_b_idx = CLASSES.index("p")
+    k_w_idx = CLASSES.index("K")
+    k_b_idx = CLASSES.index("k")
+    # In White-view: rows 0..3 = ranks 8..5 (Black half), rows 4..7 = ranks 4..1 (White half)
+    score = 0.0
+    score += float(pw[32:56, p_w_idx].sum() - pw[8:32, p_w_idx].sum()) * 1.0
+    score += float(pw[8:32, p_b_idx].sum() - pw[32:56, p_b_idx].sum()) * 1.0
+    score += float(pw[48:64, k_w_idx].sum() - pw[0:16, k_w_idx].sum()) * 2.0
+    score += float(pw[0:16, k_b_idx].sum() - pw[48:64, k_b_idx].sum()) * 2.0
+    return score
+
+
 def infer_last_mover_from_highlights(warped_rgb: Image.Image, color_grid_drawn: str) -> Optional[str]:
     """Infer who just moved ('w' or 'b') from 2 highlighted last-move squares."""
     arr = np.asarray(warped_rgb, dtype=np.float32)
     sq = BOARD_SIZE // 8  # 32
-    sq_rgb = np.zeros((64, 3), dtype=np.float32)
-    parities = np.zeros(64, dtype=np.int32)
-
-    for r in range(8):
-        y0, y1 = r * sq, (r + 1) * sq
-        for c in range(8):
-            x0, x1 = c * sq, (c + 1) * sq
-            cell = arr[y0:y1, x0:x1]
-            ring = np.concatenate([
-                cell[1:4, 1:-1].reshape(-1, 3),
-                cell[-4:-1, 1:-1].reshape(-1, 3),
-                cell[4:-4, 1:4].reshape(-1, 3),
-                cell[4:-4, -4:-1].reshape(-1, 3),
-            ], axis=0)
-            idx = r * 8 + c
-            sq_rgb[idx] = np.median(ring, axis=0)
-            parities[idx] = (r + c) % 2
+    cells = arr.reshape(8, sq, 8, sq, 3).transpose(0, 2, 1, 3, 4).reshape(64, sq, sq, 3)
+    rings = np.concatenate([
+        cells[:, 1:4, 1:-1, :].reshape(64, -1, 3),
+        cells[:, -4:-1, 1:-1, :].reshape(64, -1, 3),
+        cells[:, 4:-4, 1:4, :].reshape(64, -1, 3),
+        cells[:, 4:-4, -4:-1, :].reshape(64, -1, 3),
+    ], axis=1)
+    sq_rgb = np.median(rings, axis=1)  # (64, 3)
+    parities = ((np.repeat(np.arange(8), 8) + np.tile(np.arange(8), 8)) % 2)
 
     light_med = np.median(sq_rgb[parities == 0], axis=0)
     dark_med = np.median(sq_rgb[parities == 1], axis=0)
-
-    dists = np.zeros(64, dtype=np.float32)
-    for idx in range(64):
-        # Ignore strong red check-warning rings on king squares so they don't mask move highlights
-        r_ch, g_ch, b_ch = float(sq_rgb[idx, 0]), float(sq_rgb[idx, 1]), float(sq_rgb[idx, 2])
-        if r_ch - g_ch > 28.0 and r_ch - b_ch > 45.0:
-            dists[idx] = 0.0
-            continue
-        ref = light_med if parities[idx] == 0 else dark_med
-        dists[idx] = float(np.linalg.norm(sq_rgb[idx] - ref))
+    refs = np.where((parities == 0)[:, None], light_med, dark_med)
+    dists = np.linalg.norm(sq_rgb - refs, axis=1)
+    # Ignore strong red check-warning rings on king squares so they don't mask move highlights
+    red_mask = (sq_rgb[:, 0] - sq_rgb[:, 1] > 28.0) & (sq_rgb[:, 0] - sq_rgb[:, 2] > 45.0)
+    dists[red_mask] = 0.0
 
     order = np.argsort(-dists)
     d0, d1, d2 = float(dists[order[0]]), float(dists[order[1]]), float(dists[order[2]])
     if d0 >= 16.0 and d1 >= 16.0 and d1 >= 1.85 * max(d2, 4.0):
         c0 = color_grid_drawn[int(order[0])]
         c1 = color_grid_drawn[int(order[1])]
-        cols = {c0, c1} - {"."}
-        if cols == {"W"}:
+        if {c0, c1} == {".", "W"}:
             return "w"
-        if cols == {"B"}:
+        if {c0, c1} == {".", "B"}:
             return "b"
     return None
 
@@ -368,8 +468,17 @@ class BoardDetector:
 
         inp = np.stack([to_array(warped)])
         sq_logits, ori_logits = self.board_sess.run(None, {"board": inp})
-        probs_drawn = softmax(sq_logits[0])  # (64, 13)
+        probs_drawn = _calibrate_piece_colors(warped, softmax(sq_logits[0]))  # (64, 13)
         ori_probs = softmax(ori_logits[0])
+        if float(ori_probs.max()) < 0.88:
+            w_sc = _orientation_spatial_score(probs_drawn, "white")
+            b_sc = _orientation_spatial_score(probs_drawn, "black")
+            if abs(w_sc - b_sc) >= 5.0:
+                prefer_white = w_sc > b_sc
+                ori_probs = np.array(
+                    [0.92, 0.08] if prefer_white else [0.08, 0.92],
+                    dtype=ori_probs.dtype,
+                )
         res = decode(probs_drawn, ori_probs, corners, legality=True)
 
         mean_conf = float(probs_drawn.max(axis=1).mean())
@@ -380,6 +489,7 @@ class BoardDetector:
         color_grid_drawn = _probs_to_color_grid(probs_drawn)
         probs_white = probs_drawn[::-1].copy() if res["orientation"] == "black" else probs_drawn
         color_grid = color_grid_drawn[::-1] if res["orientation"] == "black" else color_grid_drawn
+        visible = visible_board_squares(warped)
         last_mover = infer_last_mover_from_highlights(warped, color_grid_drawn)
 
         fen_placement = res["fen"]
@@ -399,6 +509,7 @@ class BoardDetector:
             sq_probs=probs_white,
             color_grid=color_grid,
             last_mover=last_mover,
+            visible_squares=visible[::-1] if res["orientation"] == "black" else visible,
         )
 
     def detect_on_image(

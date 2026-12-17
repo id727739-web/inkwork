@@ -93,6 +93,7 @@ class GameStateTracker:
 
     def __init__(self):
         self.board: Optional[chess.Board] = None
+        self.turn_known = False
         self.last_placement: str = ""
         self.acc_moves: int = 0
         self.acc_total: float = 0.0
@@ -137,6 +138,7 @@ class GameStateTracker:
         )
 
         if placement == STARTING_PLACEMENT:
+            self.turn_known = True
             self._pending_placement = ""
             self._pending_count = 0
             if self.last_placement != STARTING_PLACEMENT or self.board is None:
@@ -144,12 +146,19 @@ class GameStateTracker:
                 self.last_placement = placement
                 self.reset_acc()
         elif self.board is not None and placement == self.last_placement:
+            if not self.turn_known and last_mover in ("w", "b"):
+                candidate = self.board.copy(stack=False)
+                candidate.turn = last_mover == "b"
+                if candidate.is_valid():
+                    self.board = candidate
+                    self.turn_known = True
             self._pending_placement = ""
             self._pending_count = 0
         elif self.board is not None:
             matched_move = self._find_transition_move(self.board, placement)
             if matched_move is not None:
                 self.board.push(matched_move)
+                self.turn_known = True
                 self.last_placement = self.board.board_fen()
                 self._pending_placement = ""
                 self._pending_count = 0
@@ -161,6 +170,7 @@ class GameStateTracker:
                 if matched_alt is not None:
                     flipped.push(matched_alt)
                     self.board = flipped
+                    self.turn_known = True
                     self.last_placement = self.board.board_fen()
                     self._pending_placement = ""
                     self._pending_count = 0
@@ -169,6 +179,7 @@ class GameStateTracker:
                     prob_mv = self._match_move_by_probs(self.board, sq_probs, color_grid)
                     if prob_mv is not None:
                         self.board.push(prob_mv)
+                        self.turn_known = True
                         self.last_placement = self.board.board_fen()
                         self._pending_placement = ""
                         self._pending_count = 0
@@ -209,13 +220,16 @@ class GameStateTracker:
             self.board = out_board.copy(stack=False)
 
         # Ensure turn is consistent if the non-side-to-move king is in check
-        if not out_board.is_valid():
+        if turn_mode == "Auto" and not out_board.is_valid():
             alt = out_board.copy(stack=False)
             alt.turn = not alt.turn
             alt.ep_square = None
             if alt.is_valid():
                 out_board = alt
                 self.board = alt.copy(stack=False)
+                self.turn_known = True
+        if turn_mode != "Auto":
+            self.turn_known = out_board.is_valid()
 
         return out_board, my_color
 
@@ -280,7 +294,7 @@ class GameStateTracker:
             # Require the destination square to match observed moving side (or board score gain)
             sc = cls._score_board_against_probs(board, sq_probs, obs_colors)
             board.pop()
-            if sc > best_score and cand_colors != cur_colors:
+            if sc > best_score and cand_colors == obs_colors:
                 best_score = sc
                 best_mv = mv
 
@@ -296,12 +310,12 @@ class GameStateTracker:
         turn_mode: str,
         last_mover: Optional[str] = None,
     ) -> None:
-        castling = infer_castling_fen(placement)
         b = chess.Board()
         b.set_board_fen(placement)
-        b.set_castling_fen(castling)
+        b.castling_rights = chess.BB_EMPTY
         b.ep_square = None
 
+        self.turn_known = True
         if turn_mode == "White":
             b.turn = chess.WHITE
         elif turn_mode == "Black":
@@ -322,6 +336,7 @@ class GameStateTracker:
                 b.turn = chess.WHITE
             else:
                 b.turn = my_color
+                self.turn_known = False
 
         self.board = b
         self.last_placement = placement

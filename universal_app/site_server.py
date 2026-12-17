@@ -4,9 +4,10 @@ import json
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from typing import Any, Callable, Dict, Optional
 
-from paths import site_path
+from paths import PRACTICE_FILES, practice_path, site_path
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
@@ -21,6 +22,7 @@ class _QuietHandler(SimpleHTTPRequestHandler):
         ".webmanifest": "application/manifest+json; charset=utf-8",
         ".svg": "image/svg+xml",
         ".wasm": "application/wasm",
+        ".woff2": "font/woff2",
         ".apk": "application/vnd.android.package-archive",
         ".ico": "image/x-icon",
         ".png": "image/png",
@@ -29,6 +31,20 @@ class _QuietHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, freefall_handler: Optional[Callable[[Dict[str, Any]], dict]] = None, **kwargs):
         self._freefall_handler = freefall_handler
         super().__init__(*args, **kwargs)
+
+    def send_head(self):
+        path = unquote(urlsplit(self.path).path)
+        if path.startswith("/practice/"):
+            name = path.removeprefix("/practice/") or "index.html"
+            if name in PRACTICE_FILES:
+                self.path = "/" + name
+                self.directory = str(practice_path())
+            elif name.startswith("assist/") and not any(part.startswith(".") for part in name.split("/")):
+                self.path = "/" + name.removeprefix("assist/")
+            else:
+                self.send_error(404, "Not found")
+                return None
+        return super().send_head()
 
     def end_headers(self) -> None:
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -117,6 +133,10 @@ class DashboardServer:
     @property
     def origin(self) -> str:
         return f"http://{self.host}:{self.port}"
+
+    @property
+    def practice_url(self) -> str:
+        return self.origin + "/practice/#freefall"
 
     def start(self) -> "DashboardServer":
         if self.running:

@@ -316,5 +316,153 @@ class WorkerAutoPlayIntegrationTests(unittest.TestCase):
         worker._solver.close()
 
 
+    def test_scanner_clears_covered_and_changed_positions_before_clicking(self):
+        from dataclasses import replace
+        from engine import EngineLine, EvalResult
+        from worker import ScreenWorker
+
+        class Solver:
+            def analyze(self, board, **kwargs):
+                return EvalResult(board.fen(), board.turn, 1, "+0.12", [
+                    EngineLine(["e2e4"], "+0.12"),
+                ], "e2e4")
+
+        player = mock.Mock()
+        with mock.patch("worker.SelfEngine", Solver):
+            worker = ScreenWorker(detector=object(), auto_player=player)
+        worker.update_config(running=True, auto_play=True)
+        cfg = worker.get_config()
+        clear = mock.Mock()
+        worker.overlay_cleared.connect(clear)
+        displays = []
+        worker.overlay_updated.connect(lambda *_args: displays.append(True))
+        statuses = []
+        worker.status_updated.connect(statuses.append)
+        start = self._make_det(__import__("chess").STARTING_BOARD_FEN)
+        covered = replace(start, visible_squares=tuple(i not in (0, 1, 8, 9) for i in range(64)))
+
+        worker._evaluate_and_emit(covered, CORNERS, cfg)
+        self.assertIn("partly covered", statuses[-1]["state"])
+        self.assertEqual(statuses[-1]["preview_arrows"], [])
+        self.assertEqual(displays, [])
+        player.play_move.assert_not_called()
+
+        checks = iter((True, False))
+        worker._evaluate_and_emit(start, CORNERS, cfg, lambda: next(checks))
+        self.assertIn("changed", statuses[-1]["state"])
+        self.assertIsNone(worker.current_board())
+        self.assertEqual(displays, [])
+        player.play_move.assert_not_called()
+        self.assertGreaterEqual(clear.call_count, 2)
+
+    def test_visual_orientation_recovers_an_inverted_board_without_swapping_my_side(self):
+        from dataclasses import replace
+        import chess
+        from worker import ScreenWorker, SolverConfig
+
+        with mock.patch("worker.SelfEngine"):
+            worker = ScreenWorker(detector=object(), auto_player=mock.Mock())
+        start = self._make_det(chess.STARTING_BOARD_FEN)
+        flipped = replace(worker._reorient(start), ori_confidence=0.51)
+        corrected = worker._orient_board(flipped, SolverConfig(color_mode="Black"))
+        board, my_color, error = worker._verify_position(corrected, SolverConfig(color_mode="Black"))
+        self.assertEqual(error, "")
+        self.assertEqual(board.board_fen(), chess.STARTING_BOARD_FEN)
+        self.assertEqual(my_color, chess.BLACK)
+        self.assertEqual(corrected.orientation, "white")
+
+        position = chess.Board()
+        position.push_uci("e2e4")
+        position.push_uci("c7c5")
+        prepared = self._make_det(position.board_fen(), last_mover="b")
+        worker._verify_position(prepared, SolverConfig())
+        worker._verify_position(prepared, SolverConfig())
+        wrongly_rotated = worker._reorient(prepared)
+        resolved = worker._orient_board(wrongly_rotated, SolverConfig())
+        self.assertEqual(resolved.fen_placement, prepared.fen_placement)
+        self.assertEqual(resolved.orientation, "white")
+
+    def test_distributed_tints_do_not_count_as_a_covered_board(self):
+        from vision import board_is_obstructed
+
+        self.assertFalse(board_is_obstructed(tuple(i not in (4, 18, 19, 62) for i in range(64))))
+        self.assertTrue(board_is_obstructed(tuple(i not in (18, 19, 26, 27) for i in range(64))))
+
+    def test_midgame_requires_a_turn_before_suggesting_moves(self):
+        from worker import ScreenWorker
+
+        with mock.patch("worker.SelfEngine") as solver:
+            worker = ScreenWorker(detector=object(), auto_player=mock.Mock())
+        worker.update_config(running=True)
+        det = self._make_det("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
+        statuses = []
+        worker.status_updated.connect(statuses.append)
+        worker._evaluate_and_emit(det, CORNERS, worker.get_config())
+        self.assertIn("Turn unconfirmed", statuses[-1]["state"])
+        self.assertEqual(statuses[-1]["preview_arrows"], [])
+        solver.return_value.analyze.assert_not_called()
+
+    def test_tracked_board_recovers_partial_cover_and_locks_color(self):
+        from dataclasses import replace
+        import chess
+        import numpy as np
+        from engine import CLASS_TO_IDX, EngineLine, EvalResult
+        from worker import ScreenWorker
+
+        class Solver:
+            def analyze(self, board, **kwargs):
+                mv = next(iter(board.legal_moves)).uci()
+                return EvalResult(board.fen(), board.turn, 2, "+0.20", [
+                    EngineLine([mv], "+0.20"),
+                ], mv)
+
+            def close(self):
+                pass
+
+        with mock.patch("worker.SelfEngine", Solver):
+            worker = ScreenWorker(detector=object(), auto_player=mock.Mock())
+        worker.update_config(running=True, auto_play=False)
+        cfg = worker.get_config()
+
+        # First confirm starting position as White
+        start = self._make_det(chess.STARTING_BOARD_FEN)
+        worker._evaluate_and_emit(start, CORNERS, cfg)
+        self.assertIsNotNone(worker.current_board())
+
+        # Opponent plays e2e4, and a popup covers a8/b8/a7/b7 (indices 0, 1, 8, 9)
+        after_e4 = chess.Board()
+        after_e4.push_uci("e2e4")
+        probs = np.full((64, 13), 0.001, dtype=np.float32)
+        for idx in range(64):
+            sq = chess.square(idx % 8, 7 - idx // 8)
+            pc = after_e4.piece_at(sq)
+            sym = pc.symbol() if pc else "1"
+            probs[idx, CLASS_TO_IDX[sym]] = 0.98
+        # Corrupt the covered squares in probs to ensure recovery ignores occluded region
+        for idx in (0, 1, 8, 9):
+            probs[idx] = 1.0 / 13.0
+        vis = tuple(i not in (0, 1, 8, 9) for i in range(64))
+        det_covered = replace(
+            self._make_det(chess.STARTING_BOARD_FEN),
+            sq_probs=probs,
+            visible_squares=vis,
+        )
+        board, my_color, err = worker._verify_position(det_covered, cfg)
+        self.assertEqual(err, "")
+        self.assertIsNotNone(board)
+        self.assertEqual(board.board_fen(), after_e4.board_fen())
+        self.assertEqual(my_color, chess.WHITE)
+
+        # Ensure a midgame board with low ori_confidence uses spatial pawn/king layout
+        mid_det = replace(self._make_det("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR"), ori_confidence=0.55)
+        flipped_mid = worker._reorient(mid_det)
+        from vision import _orientation_spatial_score
+        self.assertGreater(
+            _orientation_spatial_score(probs, "white"),
+            _orientation_spatial_score(probs[::-1], "white"),
+        )
+        worker._solver.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
