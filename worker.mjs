@@ -69,17 +69,29 @@ async function account(request, env) {
   const verifier = await hashBearer(request);
   if (!verifier) return json({ error: 'authorization' }, 401);
   if (request.method === 'POST') {
-    const wrapped = await db.prepare('SELECT wrapped_key FROM inkwork_accounts WHERE username = ? AND verifier = ?')
-      .bind(name, verifier).first('wrapped_key');
-    return wrapped ? json({ wrapped: JSON.parse(wrapped) }) : json({ error: 'authorization' }, 401);
+    const saved = await db.prepare('SELECT wrapped_key, arena_owner FROM inkwork_accounts WHERE username = ? AND verifier = ?')
+      .bind(name, verifier).first();
+    if (!saved) return json({ error: 'authorization' }, 401);
+    let authorized = !!saved.arena_owner;
+    if (!authorized && name === ARENA_OWNER) {
+      const { ownerCode } = await readEnvelope(request) || {};
+      if (ownerCode) {
+        authorized = await acceptsOwnerCode(ownerCode, env);
+        if (!authorized) return json({ error: 'owner_code' }, 403);
+        await db.prepare('UPDATE inkwork_accounts SET arena_owner = 1 WHERE username = ? AND verifier = ?').bind(name, verifier).run();
+      }
+    }
+    return json({ wrapped: JSON.parse(saved.wrapped_key), arenaSession: await createArenaSession(name, authorized, env) });
   }
   const body = await readEnvelope(request);
   if (!body || typeof body.salt !== 'string' || !/^[A-Za-z0-9_-]{22}$/u.test(body.salt) ||
       !validEnvelope(body.wrapped) || body.wrapped.data.length > 200) return json({ error: 'invalid_account' }, 400);
-  const result = await db.prepare(`INSERT INTO inkwork_accounts (username, salt, verifier, wrapped_key)
-    SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM inkwork_accounts) < ?
-    ON CONFLICT(username) DO NOTHING`).bind(name, body.salt, verifier, JSON.stringify(body.wrapped), MAX_PROFILES).run();
-  if (result.meta.changes) return json({ username: name }, 201);
+  const owner = name === ARENA_OWNER && await acceptsOwnerCode(body.ownerCode, env);
+  if (name === ARENA_OWNER && !owner) return json({ error: 'owner_code' }, 403);
+  const result = await db.prepare(`INSERT INTO inkwork_accounts (username, salt, verifier, wrapped_key, arena_owner)
+    SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM inkwork_accounts) < ?
+    ON CONFLICT(username) DO NOTHING`).bind(name, body.salt, verifier, JSON.stringify(body.wrapped), Number(owner), MAX_PROFILES).run();
+  if (result.meta.changes) return json({ username: name, arenaSession: await createArenaSession(name, owner, env) }, 201);
   const exists = await db.prepare('SELECT 1 FROM inkwork_accounts WHERE username = ?').bind(name).first();
   return exists ? json({ error: 'name_taken' }, 409) : json({ error: 'capacity' }, 503);
 }
@@ -126,8 +138,9 @@ async function syncProfile(request, env) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === PROFILE_PATH || path === ACCOUNT_PATH) {
+    if (path === PROFILE_PATH || path === ACCOUNT_PATH || path === ARENA_PATH) {
       try {
+        if (path === ARENA_PATH) return await arena(request, env);
         return await (path === PROFILE_PATH ? syncProfile(request, env) : account(request, env));
       } catch {
         return json({ error: 'unavailable' }, 503);

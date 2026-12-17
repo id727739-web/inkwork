@@ -17,6 +17,7 @@
   <script defer src="chess/vision.js"></script>
   <script defer src="chess/trainer.js"></script>
   <script defer src="chess/features.js"></script>
+  <script defer src="chess/online-arena.js"></script>
   <script defer src="chess/chess-ui.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -213,12 +214,15 @@
     <p>Keep your saved handwriting in sync between the Desktop app, this website, and your phone.</p>
     <div class="sync-status" id="sync-status" role="status" hidden></div>
     <p id="sync-account-label" class="sync-account-label" hidden></p>
+    <button type="button" class="text-button" id="arena-owner-activate" hidden>Activate owner controls</button>
     <form class="sync-account" id="sync-account-form">
       <label for="account-username">Username</label>
       <input id="account-username" name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" required>
       <label for="account-password">Password</label>
       <input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="account-password-hint" required>
       <small id="account-password-hint">Use at least 15 characters for a new account. Keep your password or private link to recover your handwriting.</small>
+      <label id="arena-owner-code-label" for="arena-owner-code" hidden>Owner setup code</label>
+      <input id="arena-owner-code" type="password" maxlength="64" autocomplete="off" hidden>
       <div class="sync-actions">
         <button type="submit" class="button primary" value="login">Sign in</button>
         <button type="submit" class="button secondary" value="create">Create account</button>

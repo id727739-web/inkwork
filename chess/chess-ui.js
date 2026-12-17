@@ -110,12 +110,14 @@
       this.root = root;
       this.notify = options.notify || (() => {});
       this.loadSQLite = options.loadSQLite || null;
+      this.arenaSession = options.arenaSession;
+      this.arenaSignIn = options.arenaSignIn;
       this.trainer = new global.ChessTrainer.ArenaTrainer();
       this.vision = global.ChessVisionAI ? new global.ChessVisionAI() : null;
       this.sfx = new global.ChessFeatures.SoundFX();
       this.profiles = new global.ChessFeatures.ProfileManager();
 
-      this.subtab = 'play'; // 'play' | 'arena' | 'vision' | 'puzzles' | 'review' | 'brain' | 'mobile' | 'profile'
+      this.subtab = 'online';
       this.boardTheme = 'green';
       this.selectedArenaGameId = null;
       this.miniCards = new Map();
@@ -192,10 +194,14 @@
       this.mounted = true;
       this.root.dataset.boardTheme = this.boardTheme;
       this._renderShell();
+      this.online = new global.InkworkOnlineArena(this.root.querySelector('#cs-view-online'), {
+        pieceSvg, session: this.arenaSession, signIn: this.arenaSignIn
+      });
       this._bindEvents();
+      this.trainer.setSuspended(true);
       await this.trainer.init();
       this.trainer.onUpdate(dirtyIds => this._onTrainerUpdate(dirtyIds));
-      this._rebuildArenaWall();
+      this.show();
       this._renderBotList();
       this._renderPlayBoard();
       this._renderPuzzleBoard();
@@ -205,6 +211,14 @@
       this._loadLanInfo();
       this._syncRoomFromHash();
     }
+
+    show() {
+      if (!this.online) return;
+      this.online.setActive(!this.root.hidden && this.subtab === 'online');
+      this.trainer.setSuspended(this.root.hidden || !['arena', 'brain'].includes(this.subtab));
+    }
+
+    hide() { this.show(); }
 
     _renderShell() {
       this.root.innerHTML = `
@@ -216,8 +230,9 @@
             </div>
 
             <nav class="cs-nav" role="tablist" aria-label="Chess Lab sections">
-              <button type="button" class="cs-nav-btn" data-subtab="play" aria-selected="true"><span class="cs-nav-icon">♟</span>Play Coaches</button>
-              <button type="button" class="cs-nav-btn" data-subtab="arena" aria-selected="false"><span class="cs-nav-icon">⚡</span>Live Arena (100+)</button>
+              <button type="button" class="cs-nav-btn" data-subtab="online" aria-selected="true"><span class="cs-nav-icon">⚡</span>Live Arena</button>
+              <button type="button" class="cs-nav-btn" data-subtab="play" aria-selected="false"><span class="cs-nav-icon">♟</span>Play Coaches</button>
+              <button type="button" class="cs-nav-btn" data-subtab="arena" aria-selected="false">Local Training</button>
               <button type="button" class="cs-nav-btn" data-subtab="vision" aria-selected="false"><span class="cs-nav-icon">📷</span>Vision AI</button>
               <button type="button" class="cs-nav-btn" data-subtab="puzzles" aria-selected="false"><span class="cs-nav-icon">🧩</span>Puzzles</button>
               <button type="button" class="cs-nav-btn" data-subtab="review" aria-selected="false"><span class="cs-nav-icon">🔍</span>Game Review</button>
@@ -268,7 +283,8 @@
             </div>
 
             <!-- PLAY VS BOTS -->
-            <section id="cs-view-play">
+            <section id="cs-view-online"></section>
+            <section id="cs-view-play" hidden>
               <div class="cs-topbar" style="margin-bottom:12px;">
                 <div>
                   <h1>Play Bots</h1>
@@ -449,7 +465,7 @@
             <section id="cs-view-arena" hidden>
               <div class="cs-topbar" style="margin-bottom:12px;">
                 <div>
-                  <h1>Live Training Arena</h1>
+                  <h1>Local Training Arena</h1>
                   <p>Watch hundreds of concurrent games train the Brain continuously in real time.</p>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -691,7 +707,8 @@
                 <img src="chess/assets/chess-banner.jpg" alt="Inkwork Mobile & Online Chess Companion">
                 <div class="cs-mobile-hero-copy">
                   <h2>Mobile App &amp; Online Companion</h2>
-                  <p>Open Inkwork Chess Lab on your phone over Wi-Fi or online, and sync your live training board &amp; Pro Brain in real time.</p>
+                  <p>Use a cloud room to watch the same match from anywhere.</p>
+                  <button type="button" class="cs-btn green" id="open-cloud-room">Open online chess rooms</button>
                 </div>
               </div>
 
@@ -707,7 +724,7 @@
                 </div>
 
                 <div class="cs-card" style="display:grid;gap:12px;align-content:start;">
-                  <h3>Live Board &amp; Brain Sync</h3>
+                  <h3>Local Wi-Fi board &amp; brain sync</h3>
                   <p style="margin:0;color:var(--cs-muted);font-size:12.5px;">Share a Room ID between this PC and your phone to sync your current board, Mate-in-2 coach, and trained Brain weights.</p>
                   <label style="font-size:12px;color:var(--cs-muted);">Sync Room ID
                     <input id="mobile-room-id" class="cs-input" maxlength="24" placeholder="ink-room">
@@ -781,15 +798,17 @@
         for (const b of this.root.querySelectorAll('.cs-nav-btn')) {
           b.setAttribute('aria-selected', b.dataset.subtab === tab ? 'true' : 'false');
         }
-        for (const view of ['play', 'arena', 'vision', 'puzzles', 'review', 'brain', 'mobile', 'profile']) {
+        for (const view of ['online', 'play', 'arena', 'vision', 'puzzles', 'review', 'brain', 'mobile', 'profile']) {
           q('cs-view-' + view).hidden = view !== tab;
         }
         if (tab === 'brain') this._refreshBrainView();
-        if (tab === 'arena') this._renderFeaturedInspector();
+        if (tab === 'arena') this._rebuildArenaWall();
         if (tab === 'vision') this._refreshVisionView();
         if (tab === 'mobile') this._refreshMobileView();
         if (tab === 'profile') this._refreshProfileUI();
+        this.show();
       };
+      this.switchTab = switchTab;
 
       const syncTrainingButtons = () => {
         const on = this.trainer.running;
@@ -808,6 +827,7 @@
         btn.addEventListener('click', () => switchTab(btn.dataset.subtab));
       }
       this.root.querySelector('[data-goto="profile"]').addEventListener('click', () => switchTab('profile'));
+      q('open-cloud-room').addEventListener('click', () => switchTab('online'));
 
       q('cs-board-theme').addEventListener('change', e => {
         this.boardTheme = e.target.value;
@@ -1460,6 +1480,8 @@
       const board = this.playChess.board();
       const inCheck = this.playChess.isCheck();
       const turn = this.playChess.turn();
+      const sliding = this.lastPlayMove !== this.animatedPlayMove && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.animatedPlayMove = this.lastPlayMove;
 
       for (let vr = 0; vr < 8; vr++) {
         for (let vc = 0; vc < 8; vc++) {
@@ -1482,6 +1504,17 @@
 
           sqEl.addEventListener('click', () => this._handleSquareClick(sqName));
           boardEl.append(sqEl);
+          if (sliding && piece && this.lastPlayMove?.to === sqName) {
+            const from = this.lastPlayMove.from;
+            const orientation = this.boardFlipped ? -1 : 1;
+            const dx = (FILES.indexOf(from[0]) - c) * orientation;
+            const dy = (8 - Number(from[1]) - r) * orientation;
+            const size = boardEl.clientWidth / 8;
+            sqEl.querySelector('.cs-piece')?.animate([
+              { transform: 'translate(' + dx * size + 'px,' + dy * size + 'px)' },
+              { transform: 'translate(0,0)' }
+            ], { duration: 260, easing: 'cubic-bezier(.22,.72,.24,1)' });
+          }
         }
       }
       this._updatePlayMeta();
@@ -2205,6 +2238,10 @@
 
     // --- MOBILE & ONLINE COMPANION SYNC ---
     _syncRoomFromHash() {
+      if (this.online?.fromHash()) {
+        if (this.subtab !== 'online') this.switchTab('online');
+        return;
+      }
       const qIdx = location.hash.indexOf('?');
       if (qIdx < 0) return;
       const params = new URLSearchParams(location.hash.slice(qIdx + 1));

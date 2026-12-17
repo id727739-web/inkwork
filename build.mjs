@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildArenaGames } from './arena-games.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const output = resolve(root, 'dist');
@@ -24,6 +25,7 @@ const files = {
   'chess/trainer.js': 'text/javascript; charset=utf-8',
   'chess/features.js': 'text/javascript; charset=utf-8',
   'chess/chess-ui.js': 'text/javascript; charset=utf-8',
+  'chess/online-arena.js': 'text/javascript; charset=utf-8',
   'chess/pretrained-brain.json': 'application/json; charset=utf-8',
   'chess/stockfish.js': 'text/javascript; charset=utf-8',
   'chess/stockfish.wasm': 'application/wasm',
@@ -50,4 +52,6 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 const worker = await readFile(resolve(root, 'worker.mjs'), 'utf8');
-await writeFile(resolve(output, 'server/index.js'), 'const assets = ' + JSON.stringify(assets) + ';\n' + worker);
+const arena = await readFile(resolve(root, 'arena-service.mjs'), 'utf8');
+await writeFile(resolve(output, 'server/index.js'),
+  'const assets = ' + JSON.stringify(assets) + ';\nconst arenaGames = ' + JSON.stringify(buildArenaGames()) + ';\n' + arena + '\n' + worker);

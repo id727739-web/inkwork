@@ -54,6 +54,7 @@ const InkSync = (() => {
       signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(14000) : undefined
     });
     if (response.status === 401) throw new Error('The username or password was incorrect.');
+    if (response.status === 403) throw new Error('Enter the owner setup code to activate JamesHimself controls.');
     if (response.status === 409) throw new Error('That username is taken. Choose a different one or sign in.');
     if (!response.ok) throw new Error('Accounts are temporarily unavailable. Your local samples are still saved.');
     return response.json();
@@ -147,7 +148,7 @@ const InkSync = (() => {
     }
 
     function update(message, pending = false) {
-      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account });
+      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account, arenaSession: settings?.arenaSession });
     }
 
     function schedule(delay = 450) {
@@ -259,22 +260,24 @@ const InkSync = (() => {
       }
     }
 
-    function configure(key, create = false, account = '') {
+    function configure(key, create = false, account = '', arenaSession = null) {
       if (!keyPattern.test(key)) throw new Error('Enter a valid Inkwork sync link.');
       if (settings?.key !== key) {
-        settings = { key, revision: 0, ids: [], custom: [], create, account };
+        settings = { key, revision: 0, ids: [], custom: [], create, account, arenaSession };
         secretCache = undefined;
         linked = false;
       } else if (account) {
         settings.account = account;
+        settings.arenaSession = arenaSession;
         if (!settings.revision && create) settings.create = true;
       }
       save();
       schedule(0);
       update('Connecting handwriting…', true);
+      window.dispatchEvent(new Event('inkwork-arena-account'));
     }
 
-    async function useAccount(rawName, password, create, confirmMerge) {
+    async function useAccount(rawName, password, create, confirmMerge, ownerCode = '') {
       const username = rawName.trim().toLowerCase();
       if (!/^[a-z0-9][a-z0-9_-]{2,31}$/u.test(username)) {
         throw new Error('Use 3–32 letters, numbers, underscores, or hyphens for the username.');
@@ -286,14 +289,14 @@ const InkSync = (() => {
       if (create) {
         const key = settings?.key || encode(crypto.getRandomValues(new Uint8Array(32)));
         const wrapped = await encrypt(key, secret);
-        await accountRequest(username, 'PUT', access, { salt, wrapped });
-        configure(key, true, username);
+        const account = await accountRequest(username, 'PUT', access, { salt, wrapped, ownerCode });
+        configure(key, true, username, account.arenaSession);
         return;
       }
-      const { wrapped } = await accountRequest(username, 'POST', access);
+      const { wrapped, arenaSession } = await accountRequest(username, 'POST', access, ownerCode ? { ownerCode } : undefined);
       const key = await decrypt(wrapped, secret);
       if (settings && settings.key !== key && !confirmMerge()) return;
-      configure(key, true, username);
+      configure(key, true, username, arenaSession);
     }
 
     function parseLink(input) {
@@ -316,6 +319,7 @@ const InkSync = (() => {
       start: () => configure(encode(crypto.getRandomValues(new Uint8Array(32))), true),
       link: input => configure(parseLink(input)),
       useAccount,
+      arenaSession: () => settings?.arenaSession || '',
       hasDifferentKey: input => !!settings && settings.key !== parseLink(input),
       linkUrl: () => settings && linked ? origin + '/#sync=' + settings.key : '',
       changed: () => { changes++; if (settings) schedule(); },
@@ -328,6 +332,7 @@ const InkSync = (() => {
         clearTimeout(timer);
         save();
         update('Device sync');
+        window.dispatchEvent(new Event('inkwork-arena-account'));
       }
     };
   }

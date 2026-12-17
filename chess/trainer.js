@@ -53,6 +53,11 @@
         this.worker.onerror = () => {
           this.supported = false;
           this.worker = null;
+          this.ready = false;
+          this.busy = false;
+          this.currentJob?.resolve(null);
+          this.currentJob = null;
+          for (const job of this.queue.splice(0)) job.resolve(null);
         };
         this.worker.postMessage('uci');
       } catch {
@@ -109,7 +114,22 @@
           resolve(null);
           return;
         }
-        this.queue.push({ fen, skill, depth, movetime, cp: null, resolve });
+        const job = { fen, skill, depth, movetime, cp: null, resolve: result => {
+          clearTimeout(timeout);
+          resolve(result);
+        } };
+        const timeout = setTimeout(() => {
+          this.queue = this.queue.filter(item => item !== job);
+          if (this.currentJob === job || !this.ready) {
+            this.worker?.terminate();
+            this.worker = null;
+            this.supported = this.ready = this.busy = false;
+            this.currentJob = null;
+            for (const pending of this.queue.splice(0)) pending.resolve(null);
+          }
+          resolve(null);
+        }, Math.max(1800, movetime * 4));
+        this.queue.push(job);
         this._drain();
       });
     }
@@ -122,6 +142,7 @@
       this.games = [];
       this.targetCount = 100;
       this.running = true;
+      this.suspended = false;
       this.speed = 'fast'; // 'normal' | 'fast' | 'turbo'
       this.mix = 'all';     // 'all' | 'icons' | 'ladder' | 'brain-self'
       this.useStockfishTeacher = true;
@@ -235,6 +256,17 @@
       this.emit(null);
     }
 
+    setSuspended(flag) {
+      if (this.suspended === flag) return;
+      this.suspended = flag;
+      if (flag) {
+        clearTimeout(this._timer);
+        this._timer = null;
+      } else if (this.running && !this._timer) {
+        this._schedule();
+      }
+    }
+
     setSpeed(speed) {
       this.speed = speed;
       this.emit(null);
@@ -251,14 +283,21 @@
     }
 
     _schedule() {
-      if (!this.running) {
+      if (!this.running || this.suspended) {
         this._timer = null;
         return;
       }
       const delay = this.speed === 'turbo' ? 16 : this.speed === 'fast' ? 40 : 120;
       this._timer = setTimeout(() => {
-        this._stepBatch();
-        this._schedule();
+        this._timer = null;
+        try {
+          this._stepBatch();
+        } catch (error) {
+          if (!this._reportedStepError) console.error('Chess training step failed', error);
+          this._reportedStepError = true;
+        } finally {
+          if (!this._timer) this._schedule();
+        }
       }, delay);
     }
 
@@ -310,7 +349,7 @@
 
         g.chess.move(move);
         g.lastMove = { from: move.from, to: move.to };
-        g.opening = detectOpening(g.chess.history());
+        if (g.trajectory.length <= 10) g.opening = detectOpening(g.trajectory.map(entry => entry.moveSan));
         const evalSide = this.brain.evaluateFast(g.chess, true);
         g.evalCp = g.chess.turn() === 'w' ? evalSide : -evalSide;
         this._recentMoves.push(Date.now());

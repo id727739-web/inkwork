@@ -18,6 +18,8 @@ A completely self-contained, offline-capable web application (ready for **GitHub
 3. Open **Mobile & Online** in the Chess sidebar to scan the QR code from your phone on the same Wi-Fi.
 
 ## Host Independently on GitHub Pages
+The public Live Arena uses the Inkwork cloud service for room clocks and match state. Start a game or share a room link from any device. Only the verified JamesHimself account can pause, resume, or reset a shared match. Existing local training and Wi-Fi companion controls apply to games on that device.
+
 1. Push the `Inkwork` folder contents (`index.html`, `styles.css`, `app.js`, `ink.js`, `sync.js`, `qrcode.js`, `sql-asm.js`, `chess/`) to a GitHub repository.
 2. Enable **Settings → Pages → Deploy from branch** (`main` / `/root`).
 3. Every feature (220+ Coaches, Neural Brain training, Stockfish WASM, Vision AI, Mate-in-2 Radar, Auto-Play, and Full Backup/Restore) works 100% client-side on GitHub Pages.

@@ -1124,3 +1124,31 @@
   border-color: var(--cs-green);
   background: #36412b;
 }
+.cs-online-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:13px }
+.cs-online-head h1 { margin:0; font-size:clamp(23px,3vw,34px); letter-spacing:-.04em }
+.cs-online-head p { margin:4px 0 0; color:var(--cs-muted) }
+.cs-online-status { flex-shrink:0; border-radius:999px; padding:6px 11px; background:var(--cs-surface-2); color:var(--cs-muted); font-weight:700; font-size:12px }
+.cs-online-status[data-state="playing"] { background:#294638; color:#b5edbf }
+.cs-online-layout { display:grid; grid-template-columns:minmax(0,1.18fr) minmax(230px,.82fr); align-items:start; gap:14px }
+.cs-online-game, .cs-online-controls { display:grid; gap:12px }
+.cs-online-players, .cs-online-game-footer { display:flex; justify-content:space-between; gap:8px; color:var(--cs-muted); font-size:12px; font-weight:650 }
+.cs-online-board { position:relative; isolation:isolate; overflow:hidden; width:min(100%,560px); aspect-ratio:1; margin:auto; border-radius:8px; box-shadow:0 12px 26px #14130e44; background:#ecead6; container-type:inline-size }
+.cs-online-squares, .cs-online-pieces { position:absolute; inset:0 }
+.cs-online-squares { display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr) }
+.cs-online-squares div { background:#ede9d3 }
+.cs-online-squares div:nth-child(16n+2), .cs-online-squares div:nth-child(16n+4), .cs-online-squares div:nth-child(16n+6), .cs-online-squares div:nth-child(16n+8), .cs-online-squares div:nth-child(16n+9), .cs-online-squares div:nth-child(16n+11), .cs-online-squares div:nth-child(16n+13), .cs-online-squares div:nth-child(16n+15) { background:#6b865e }
+.cs-online-piece { position:absolute; inset:0 auto auto 0; display:grid; place-items:center; width:12.5%; height:12.5%; transition:transform 270ms cubic-bezier(.22,.72,.24,1), opacity 200ms ease; pointer-events:none }
+.cs-online-piece .cs-piece { width:82%; height:82%; overflow:visible; filter:drop-shadow(0 1px 1px #201d1855) }
+.cs-online-captured { opacity:0 }
+.cs-online-scene { position:absolute; z-index:2; left:8%; right:8%; bottom:10%; display:grid; gap:2px; padding:13px 15px; background:#181b18ed; color:white; border:1px solid #ffffff3b; box-shadow:0 8px 26px #1118; border-radius:8px; pointer-events:none }
+.cs-online-scene strong { font-size:clamp(15px,5cqw,26px); letter-spacing:-.025em }
+.cs-online-scene span { color:#d5e8ce; font-size:12px }
+.cs-online-controls h2 { font-size:15px; margin:0 }
+.cs-online-share { display:grid; gap:8px; border-block:1px solid var(--cs-border); padding:12px 0 }
+.cs-online-share>div, .cs-online-admin, .cs-online-room-buttons { display:flex; flex-wrap:wrap; gap:7px }
+.cs-online-share img { background:white; padding:6px; border-radius:8px; max-width:100%; height:auto }
+.cs-online-share input { width:100%; min-width:0; border:1px solid var(--cs-border); color:inherit; background:var(--cs-surface-2); padding:7px; border-radius:6px }
+.cs-online-message { margin:0; color:var(--cs-muted); font-size:12px }
+@media(max-width:850px) { .cs-online-layout { grid-template-columns:minmax(0,1fr) } }
+@media(max-width:450px) { .cs-online-head { flex-wrap:wrap; gap:6px } }
+@media(prefers-reduced-motion:reduce) { .cs-online-piece { transition:none } }

@@ -30,6 +30,7 @@ let isExporting = false;
 const pendingDrawings = new Map();
 let activePointer = null;
 let profileSync;
+let activatingArenaOwner = false;
 let sqliteLibrary;
 let chessLab;
 
@@ -193,6 +194,7 @@ function route() {
   $('samples').hidden = !training;
   $('workspace').hidden = mode !== 'workspace';
   $('chess').hidden = !isChess;
+  if (!isChess) chessLab?.hide();
   $('export-wrap').style.visibility = mode === 'workspace' ? '' : 'hidden';
   closeExport();
   $('workspace-tab').toggleAttribute('aria-current', mode === 'workspace');
@@ -205,7 +207,7 @@ function route() {
     refreshTraining();
   } else if (isChess) {
     chessLab?.mount();
-    chessLab?._rebuildArenaWall();
+    chessLab?.show();
     chessLab?._syncRoomFromHash();
   } else {
     refreshControls();
@@ -509,7 +511,7 @@ async function importProfile(event) {
   }
 }
 
-function showSyncStatus({ connected, linked, message, pending, failure, account }) {
+function showSyncStatus({ connected, linked, message, pending, failure, account, arenaSession }) {
   const notice = $('sync-status');
   notice.hidden = !connected && !failure;
   notice.textContent = message;
@@ -518,7 +520,9 @@ function showSyncStatus({ connected, linked, message, pending, failure, account 
   $('device-sync').title = connected ? message : 'Device sync';
   $('sync-setup').hidden = connected;
   $('sync-connected').hidden = !connected;
-  $('sync-account-form').hidden = !!account;
+  if (arenaSession) activatingArenaOwner = false;
+  $('sync-account-form').hidden = !!account && !activatingArenaOwner;
+  $('arena-owner-activate').hidden = account !== 'jameshimself' || !!arenaSession || activatingArenaOwner;
   $('sync-account-label').hidden = !account;
   $('sync-account-label').textContent = account ? 'Signed in as ' + account : '';
   $('sync-pair-actions').hidden = !linked;
@@ -756,6 +760,18 @@ $('download-database').addEventListener('click', exportDatabase);
 $('device-sync').addEventListener('click', () => $('sync-dialog').showModal());
 $('close-sync').addEventListener('click', () => $('sync-dialog').close());
 $('sync-dialog').addEventListener('close', hidePairingDetails);
+$('account-username').addEventListener('input', () => {
+  const owner = $('account-username').value.trim().toLowerCase() === 'jameshimself';
+  $('arena-owner-code').hidden = $('arena-owner-code-label').hidden = !owner;
+});
+$('arena-owner-activate').addEventListener('click', () => {
+  activatingArenaOwner = true;
+  $('arena-owner-activate').hidden = true;
+  $('sync-account-form').hidden = false;
+  $('account-username').value = 'JamesHimself';
+  $('account-username').dispatchEvent(new Event('input'));
+  $('account-password').focus();
+});
 $('enable-sync').addEventListener('click', () => {
   try {
     if (!crypto.subtle) throw new Error('Open Inkwork in a modern browser to enable sync.');
@@ -774,16 +790,18 @@ $('sync-account-form').addEventListener('submit', async event => {
   const buttons = [...form.querySelectorAll('button')];
   const username = $('account-username').value;
   const password = $('account-password').value;
+  const ownerCode = $('arena-owner-code').value.trim();
   const create = event.submitter?.value === 'create';
   buttons.forEach(button => { button.disabled = true; });
   $('account-password').value = '';
+  $('arena-owner-code').value = '';
   const notice = $('sync-status');
   notice.hidden = false;
   notice.removeAttribute('data-error');
   notice.textContent = create ? 'Creating your account…' : 'Signing in…';
   try {
     await profileSync.useAccount(username, password, create, () =>
-      confirm('Merge the handwriting saved on this device into this account?'));
+      confirm('Merge the handwriting saved on this device into this account?'), ownerCode);
   } catch (error) {
     syncError(error instanceof TypeError || error.name === 'TimeoutError'
       ? 'Could not reach the account service.' : error.message);
@@ -833,8 +851,10 @@ $('disconnect-sync').addEventListener('click', () => {
 
 initializeSync();
 if (window.ChessLabUI && $('chess')) {
-  chessLab = new window.ChessLabUI($('chess'), { notify, loadSQLite });
-  chessLab.mount();
+  chessLab = new window.ChessLabUI($('chess'), {
+    notify, loadSQLite, arenaSession: () => profileSync.arenaSession(),
+    arenaSignIn: () => $('sync-dialog').showModal()
+  });
 }
 route();
 handwritingFont.then(() => {
