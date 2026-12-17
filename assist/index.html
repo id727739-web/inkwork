@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#070d1a" />
+  <meta name="description" content="Universal Board Assist — live preview, self-trained Aurelia chess engine, Freefall voice/screen click agent, and GitHub-hosted control panel." />
+  <title>Universal Board Assist — Aurelia Self Engine</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-96.png" />
+  <link rel="apple-touch-icon" href="icons/icon-256.png" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img class="brand-logo-img" src="icons/emblem.png" alt="Universal Board Assist" width="42" height="42" />
+        <div>
+          <div class="brand-name">Universal Board Assist</div>
+          <div class="brand-sub">Aurelia Self Engine &middot; Freefall &middot; GitHub Cloud</div>
+        </div>
+      </div>
+      <div class="top-pills">
+        <span class="pill" id="pill-engine" title="Current trained engine generation">Gen 1 &middot; Self Engine</span>
+        <span class="pill gold" id="pill-quota" title="Games remaining today (UTC)">5 / 5 games left</span>
+        <span class="pill" id="pill-github" title="Configured GitHub repository">id727739-web/inkwork</span>
+        <span class="pill green" id="pill-source" title="Where the displayed data came from"><span class="dot pulse"></span>Loading</span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" class="tab-btn active" data-tab="live" role="tab" aria-selected="true"><span class="tab-ico">&#9679;</span>Live Preview</button>
+      <button type="button" class="tab-btn" data-tab="play" role="tab" aria-selected="false"><span class="tab-ico">&#9822;</span>Play &amp; Analyze</button>
+      <button type="button" class="tab-btn" data-tab="cloud" role="tab" aria-selected="false"><span class="tab-ico">&#9729;</span>GitHub &amp; Freefall</button>
+      <button type="button" class="tab-btn" data-tab="training" role="tab" aria-selected="false"><span class="tab-ico">&#9881;</span>Training</button>
+      <button type="button" class="tab-btn" data-tab="downloads" role="tab" aria-selected="false"><span class="tab-ico">&#8681;</span>Downloads &amp; Deploy</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="global-notice" class="notice hidden"></div>
+
+    <!-- ================= LIVE PREVIEW ================= -->
+    <section class="view active" id="view-live" data-view="live">
+      <div class="hero hero-banner">
+        <div>
+          <h1>Live board preview</h1>
+          <p>The same flicker-free board that runs in the desktop app and Android WebView. GitHub-hosted runs publish state here, and you can run a live Aurelia self-play preview anytime.</p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn" id="btn-live-refresh">Refresh state</button>
+          <button type="button" class="btn gold" id="btn-demo-match">Run demo match</button>
+          <button type="button" class="btn" id="btn-demo-day">Demo full day (5)</button>
+          <button type="button" class="btn danger hidden" id="btn-demo-stop">Stop demo</button>
+        </div>
+      </div>
+
+      <div class="grid four mb-12" style="margin-bottom: 16px;">
+        <div class="stat-card">
+          <div class="stat-label">Daily quota (UTC)</div>
+          <div class="stat-value" id="stat-quota-value">0 / 5</div>
+          <div class="stat-hint" id="stat-quota-hint">5 games remaining today</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Today's record</div>
+          <div class="stat-value" id="stat-record">0W &middot; 0L &middot; 0D</div>
+          <div class="stat-hint" id="stat-forced-hint">Game 2 is the guaranteed loss</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Engine</div>
+          <div class="stat-value small" id="stat-engine">Aurelia Self Engine</div>
+          <div class="stat-hint" id="stat-engine-hint">Generation 1 &middot; self-trained</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">GitHub Storage</div>
+          <div class="stat-value small" id="stat-repo">id727739-web/inkwork</div>
+          <div class="stat-hint" id="stat-repo-hint">All weights &amp; state stored on GitHub</div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Board</h2>
+              <p class="panel-sub" id="live-board-sub">Live cloud preview &middot; flicker-free DOM/SVG updates</p>
+            </div>
+            <div class="live-status-row" style="margin-bottom: 0;">
+              <span class="badge blue" id="live-badge"><span class="dot"></span>Idle</span>
+              <span class="badge" id="live-game-badge">Game 0 / 5</span>
+              <span class="badge gold hidden" id="live-forced-badge">Forced loss game</span>
+            </div>
+          </div>
+          <div class="board-shell" id="live-board"></div>
+          <div class="moves-strip mt-12" id="live-moves" aria-live="polite">No moves yet.</div>
+        </div>
+
+        <div class="stack">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Match telemetry</h2>
+              <span class="badge" id="live-source-badge">cloud</span>
+            </div>
+            <div class="match-head">
+              <div class="match-vs">
+                <div class="avatar" id="live-opp-avatar">?</div>
+                <div>
+                  <div id="live-opponent" style="font-size: 14px;">Waiting for opponent</div>
+                  <div class="small muted" id="live-color">Aurelia plays &mdash;</div>
+                </div>
+              </div>
+              <div style="text-align: right;">
+                <div class="big-eval" id="live-eval">-</div>
+                <div class="small muted" id="live-depth">depth 0</div>
+              </div>
+            </div>
+            <div class="eval-bar-wrap" title="Evaluation (White perspective)"><div class="eval-bar" id="live-eval-bar"></div></div>
+            <div class="eval-labels"><span>Black</span><span id="live-turn-label">White to move</span><span>White</span></div>
+            <p class="small" id="live-message" style="margin: 10px 0 12px; color: #cbd5e1; min-height: 20px;">Waiting for the next cloud match.</p>
+            <dl class="kv">
+              <dt>Status</dt><dd id="live-status-text">idle</dd>
+              <dt>Last move</dt><dd id="live-last-move">&mdash;</dd>
+              <dt>Updated</dt><dd id="live-updated">&mdash;</dd>
+              <dt>Arrows</dt><dd id="live-arrow-note">none</dd>
+            </dl>
+            <div class="divider"></div>
+            <div class="section-label">Principal variations</div>
+            <div class="line-list" id="live-lines"><div class="empty-state">No engine lines yet.</div></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Daily quota &amp; forced loss</h2>
+              <span class="badge gold">5 games / day</span>
+            </div>
+            <div class="row" style="justify-content: space-between;">
+              <div class="quota-dots" id="live-quota-dots" aria-label="Daily quota"></div>
+              <span class="small muted" id="live-quota-caption">2nd game is a guaranteed loss</span>
+            </div>
+            <p class="help">The GitHub self-play runner executes up to 5 completed sparring games per UTC day. One game (index 2 by default) is always a guaranteed loss; remaining games use the trained human-like Aurelia Self Engine.</p>
+            <div class="table-wrap mt-12">
+              <table>
+                <thead><tr><th>#</th><th>Opponent</th><th>Color</th><th>Result</th><th>Reason</th><th>When</th></tr></thead>
+                <tbody id="live-recent-body"><tr><td colspan="6" class="muted">No cloud games recorded yet.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel scanner-card" id="scanner-panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Desktop &amp; Freefall bridge</h2>
+              <span class="badge" id="scanner-pill"><span class="dot"></span>Not attached</span>
+            </div>
+            <p class="help" id="scanner-help" style="margin-top: 0;">Open the Windows desktop assistant (<code>UniversalBoardAssist.exe</code>) and choose <strong>Dashboard</strong> to stream live screen scanner moves, auto-play mouse clicks, and Freefall voice+screen agent status here.</p>
+            <dl class="kv mt-12" id="scanner-kv" style="display: none;">
+              <dt>Scanner</dt><dd id="scanner-state">&mdash;</dd>
+              <dt>Style / Auto</dt><dd id="scanner-mode">&mdash;</dd>
+              <dt>Best move</dt><dd id="scanner-move">&mdash;</dd>
+              <dt>Eval / Depth</dt><dd id="scanner-eval">&mdash;</dd>
+              <dt>Side / Turn</dt><dd id="scanner-side">&mdash;</dd>
+              <dt>Freefall</dt><dd id="scanner-freefall">&mdash;</dd>
+              <dt>FEN</dt><dd id="scanner-fen" class="mono small">&mdash;</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PLAY & ANALYZE ================= -->
+    <section class="view" id="view-play" data-view="play">
+      <div class="hero">
+        <div>
+          <h1>Play &amp; analyze with Aurelia</h1>
+          <p>Full legal chess powered by the self-created Aurelia Self Engine. Analyze any position, preview flicker-free arrows, or play against the trained human-like style.</p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn" id="btn-play-flip">Flip board</button>
+          <button type="button" class="btn" id="btn-play-new">New game vs Aurelia</button>
+        </div>
+      </div>
+
+      <div class="grid play">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Interactive board</h2>
+              <p class="panel-sub" id="play-board-sub">Click a piece, then a highlighted destination square.</p>
+            </div>
+            <span class="badge blue" id="play-turn-badge">White to move</span>
+          </div>
+          <div class="board-shell" id="play-board"></div>
+          <div class="row mt-12" style="justify-content: space-between;">
+            <div class="row">
+              <button type="button" class="btn small" id="btn-play-undo">Undo</button>
+              <button type="button" class="btn small" id="btn-play-reset">Reset</button>
+              <button type="button" class="btn small" id="btn-play-copy-fen">Copy FEN</button>
+            </div>
+            <span class="small muted" id="play-game-status">Analysis mode</span>
+          </div>
+          <div class="moves-strip mt-12" id="play-moves">No moves yet.</div>
+        </div>
+
+        <div class="stack">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Engine controls</h2>
+              <span class="badge green" id="play-engine-badge">Aurelia 1.0.0</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="play-mode">Mode</label>
+                <select class="input" id="play-mode">
+                  <option value="analyze">Analysis board</option>
+                  <option value="play">Play vs Aurelia</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="play-style">Play style</label>
+                <select class="input" id="play-style">
+                  <option value="Human" selected>Human (trained, ~79% calibration)</option>
+                  <option value="Strong">Strong</option>
+                  <option value="Max">Max</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="play-side">Your side (play mode)</label>
+                <select class="input" id="play-side">
+                  <option value="white">White</option>
+                  <option value="black">Black</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="play-lines-count">MultiPV lines</label>
+                <select class="input" id="play-lines-count">
+                  <option value="1">1 line</option>
+                  <option value="3" selected>3 lines</option>
+                  <option value="5">5 lines</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="play-max-depth">Max depth</label>
+                <select class="input" id="play-max-depth">
+                  <option value="0" selected>Auto (style preset)</option>
+                  <option value="2">Depth 2 (fast)</option>
+                  <option value="3">Depth 3</option>
+                  <option value="4">Depth 4</option>
+                  <option value="5">Depth 5</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="play-thinking-ms">Think time (ms, 0 = preset)</label>
+                <input class="input" id="play-thinking-ms" type="number" min="0" max="10000" step="100" value="0" />
+              </div>
+            </div>
+            <div class="row mt-12">
+              <button type="button" class="btn primary" id="btn-analyze">Analyze position</button>
+              <label class="check-row"><input type="checkbox" id="play-auto-analyze" checked /> Auto-analyze after moves</label>
+              <label class="check-row"><input type="checkbox" id="play-show-arrows" checked /> Show arrows</label>
+            </div>
+            <div class="form-status" id="play-status">Ready.</div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Aurelia analysis</h2>
+              <div class="row">
+                <span class="badge" id="play-eval-badge">Eval &mdash;</span>
+                <span class="badge" id="play-depth-badge">Depth &mdash;</span>
+              </div>
+            </div>
+            <div class="line-list" id="play-lines-list"><div class="empty-state">Press <strong>Analyze position</strong> or make a move to see engine lines.</div></div>
+            <div class="divider"></div>
+            <div class="section-label">Opening book candidates</div>
+            <div class="chips" id="play-book"><span class="chip">No book candidates in this position</span></div>
+          </div>
+
+          <div class="panel">
+            <details class="help-box">
+              <summary>Load a FEN position</summary>
+              <div class="form-row mt-8">
+                <div class="field" style="flex: 1 1 100%;">
+                  <label for="play-fen-input">FEN</label>
+                  <input class="input mono" id="play-fen-input" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" />
+                </div>
+                <button type="button" class="btn" id="btn-load-fen">Load FEN</button>
+                <button type="button" class="btn small" id="btn-copy-current-fen">Copy current</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= GITHUB & FREEFALL ================= -->
+    <section class="view" id="view-cloud" data-view="cloud">
+      <div class="hero">
+        <div>
+          <h1>GitHub cloud &amp; Freefall agent</h1>
+          <p>All training, state, and engine profiles live on GitHub inside <code>inkwork</code>. Drive GitHub Actions workflows from this panel and configure the Freefall voice + screen click agent for the desktop assistant.</p>
+        </div>
+      </div>
+
+      <div class="grid two" style="margin-bottom: 16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Freefall voice &amp; screen agent</h2>
+            <span class="badge blue" id="freefall-badge"><span class="dot"></span>Desktop / Web</span>
+          </div>
+          <p class="help" style="margin-top: 0;">Integrates <strong>Freefall</strong> (<em>"Talk, it clicks"</em>) into Universal Board Assist: listen for voice or text commands, capture the screen, plan with any model provider, draw target overlays, and execute human-like mouse clicks.</p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="ff-provider">Model provider</label>
+              <select class="input" id="ff-provider">
+                <option value="local">Local Quick / Chess Commands (no key)</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic Claude</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="ollama">Ollama (local)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ff-model">Model name</label>
+              <input class="input" id="ff-model" placeholder="auto / gemini-2.5-flash" value="auto" />
+            </div>
+          </div>
+          <div class="form-row mt-8">
+            <div class="field" style="flex: 1 1 220px;">
+              <label for="ff-command">Voice / screen command</label>
+              <input class="input" id="ff-command" placeholder="e.g. play best move, Nf3, castle kingside, analyze, click 500 400" />
+            </div>
+            <button type="button" class="btn primary" id="btn-ff-run">Run command</button>
+            <button type="button" class="btn" id="btn-ff-voice">Voice listen</button>
+          </div>
+          <div class="chips mt-8" id="ff-quick-chips" aria-label="Quick chess commands">
+            <button type="button" class="chip chip-btn" data-ff-cmd="play best move">&#9822; Play best move</button>
+            <button type="button" class="chip chip-btn" data-ff-cmd="analyze">&#128269; Analyze board</button>
+            <button type="button" class="chip chip-btn" data-ff-cmd="castle kingside">&#9814; Castle O-O</button>
+            <button type="button" class="chip chip-btn" data-ff-cmd="train 6 games">&#129504; Train 6 games</button>
+            <button type="button" class="chip chip-btn" data-ff-cmd="new game">&#8635; New game</button>
+            <button type="button" class="chip chip-btn" data-ff-cmd="toggle auto">&#9889; Toggle Auto</button>
+            <button type="button" class="chip chip-btn" data-ff-cmd="style max">&#128293; Style: Max</button>
+          </div>
+          <div class="row mt-8">
+            <label class="check-row"><input type="checkbox" id="ff-dry-run" /> Dry-run preview (draw reticle without clicking)</label>
+          </div>
+          <div class="form-status" id="ff-status">Ready. In the desktop .exe, commands control screen clicks &amp; overlay directly.</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">GitHub repository link</h2>
+            <span class="badge" id="gh-badge"><span class="dot"></span>Session only</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="gh-owner">Owner</label>
+              <input class="input" id="gh-owner" placeholder="id727739-web" autocapitalize="none" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="gh-repo">Repository</label>
+              <input class="input" id="gh-repo" placeholder="inkwork" autocapitalize="none" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="gh-branch">Branch</label>
+              <input class="input" id="gh-branch" placeholder="main" autocapitalize="none" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="gh-token">Fine-grained PAT (session only)</label>
+              <input class="input" id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" spellcheck="false" />
+            </div>
+          </div>
+          <div class="row mt-12">
+            <button type="button" class="btn" id="btn-save-gh">Save owner / repo</button>
+            <button type="button" class="btn" id="btn-sync-gh">Sync data from GitHub</button>
+            <a class="btn small" id="gh-actions-link" href="https://github.com/id727739-web/inkwork/actions" target="_blank" rel="noopener">Open Actions &nearr;</a>
+            <a class="btn small" id="gh-pages-link" href="#" target="_blank" rel="noopener">Open Pages site &nearr;</a>
+          </div>
+          <div class="form-status" id="gh-status">Owner/repo and branch are saved in this browser. The token stays in sessionStorage and is cleared when the tab closes.</div>
+          <p class="help">All engine checkpoints, training logs, and live state are stored in <code>assist/data/</code> on GitHub.</p>
+        </div>
+      </div>
+
+      <div class="grid two" style="margin-bottom: 16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Cloud controls</h2>
+            <span class="badge blue">GitHub Actions</span>
+          </div>
+          <div class="stack">
+            <div class="panel" style="box-shadow: none; background: rgba(9, 16, 32, 0.42); padding: 13px;">
+              <div class="panel-head" style="margin-bottom: 8px;">
+                <div><strong>Run self-play match batch</strong><div class="small muted">Runs Aurelia Self Engine &middot; 5/day quota &middot; 1 guaranteed loss</div></div>
+              </div>
+              <div class="form-row">
+                <div class="field" style="max-width: 150px;">
+                  <label for="input-play-games">Games (max 5)</label>
+                  <input class="input" id="input-play-games" type="number" min="1" max="5" value="5" />
+                </div>
+                <button type="button" class="btn primary" id="btn-dispatch-play">Dispatch play-assist</button>
+              </div>
+              <p class="help">Runs completely inside GitHub Actions without any external account login and commits live progress to <code>assist/data/state.json</code>.</p>
+            </div>
+            <div class="panel" style="box-shadow: none; background: rgba(9, 16, 32, 0.42); padding: 13px;">
+              <div class="panel-head" style="margin-bottom: 8px;">
+                <div><strong>Train Aurelia self-engine</strong><div class="small muted">Self-play evolution &middot; tactical suite &middot; opening weights &middot; human calibration</div></div>
+              </div>
+              <div class="form-row">
+                <div class="field" style="max-width: 150px;">
+                  <label for="input-train-games">Self-play games</label>
+                  <input class="input" id="input-train-games" type="number" min="2" max="40" value="8" />
+                </div>
+                <button type="button" class="btn green" id="btn-dispatch-train">Dispatch train-assist</button>
+              </div>
+              <p class="help">Publishes a new generation to <code>assist/data/engine_profile.json</code> and <code>training.json</code>.</p>
+            </div>
+            <div class="panel" style="box-shadow: none; background: rgba(9, 16, 32, 0.42); padding: 13px;">
+              <div class="panel-head" style="margin-bottom: 8px;">
+                <div><strong>Deploy Inkwork + Board Assist</strong><div class="small muted">Publishes Inkwork and <code>assist/</code> to GitHub Pages</div></div>
+              </div>
+              <button type="button" class="btn gold" id="btn-dispatch-deploy">Dispatch pages.yml</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Match log</h2>
+            <span class="badge" id="cloud-games-count">0 games</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Date</th><th>Opponent</th><th>Color</th><th>Result</th><th>Reason</th><th>Moves</th></tr></thead>
+              <tbody id="cloud-games-body"><tr><td colspan="7" class="muted">No games recorded yet. Dispatch a match run or watch a demo.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="divider"></div>
+          <div class="section-label">Automatic GitHub workflows</div>
+          <p class="help" style="margin-top: 0;">Workflows in <code>.github/workflows/</code> run automatically once pushed to GitHub:</p>
+          <ul class="help" style="padding-left: 18px; margin: 4px 0 0;">
+            <li><code>pages.yml</code> &mdash; deploys Inkwork + Board Assistant + APK to GitHub Pages.</li>
+            <li><code>play-assist.yml</code> &mdash; daily scheduled self-play match run (5/day, 1 forced loss).</li>
+            <li><code>train-assist.yml</code> &mdash; scheduled Aurelia self-play training and profile update.</li>
+            <li><code>assist-ci.yml</code> &mdash; JS engine, Python cloud, and site integrity tests.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TRAINING ================= -->
+    <section class="view" id="view-training" data-view="training">
+      <div class="hero">
+        <div>
+          <h1>Aurelia training</h1>
+          <p>Everything is learned from scratch: own move generator, search, evaluation, opening repertoire and human-like calibration. Training runs in GitHub Actions and commits each new generation back to <code>inkwork</code>.</p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn green" id="btn-train-from-tab">Dispatch training run</button>
+          <button type="button" class="btn" id="btn-training-refresh">Reload data</button>
+        </div>
+      </div>
+
+      <div class="grid four" style="margin-bottom: 16px;">
+        <div class="stat-card"><div class="stat-label">Generation</div><div class="stat-value" id="train-gen">1</div><div class="stat-hint" id="train-engine-ver">Aurelia Self Engine 1.0.0</div></div>
+        <div class="stat-card"><div class="stat-label">Self-play games</div><div class="stat-value" id="train-games">0</div><div class="stat-hint" id="train-sessions">0 training sessions</div></div>
+        <div class="stat-card"><div class="stat-label">Tactical score</div><div class="stat-value" id="train-tactical">0%</div><div class="stat-hint" id="train-tactical-hint">mates &amp; free material suite</div></div>
+        <div class="stat-card"><div class="stat-label">Fitness</div><div class="stat-value" id="train-fitness">0.000</div><div class="stat-hint" id="train-best">Best generation 1</div></div>
+      </div>
+
+      <div class="grid two" style="margin-bottom: 16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Evaluation weights</h2>
+            <span class="badge blue">Evolved by self-play</span>
+          </div>
+          <div class="weight-grid" id="train-weights"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Human-style calibration</h2>
+            <span class="badge gold">Trained profile</span>
+          </div>
+          <div id="train-style"></div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Opening repertoire</h2>
+            <span class="badge" id="train-openings-count">0 lines</span>
+          </div>
+          <div id="train-openings" style="max-height: 380px; overflow: auto; padding-right: 4px;"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Training history</h2>
+            <span class="badge" id="train-last-run">Never trained</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Gen</th><th>When</th><th>Games</th><th>Tactical</th><th>Fitness</th><th>Accepted</th></tr></thead>
+              <tbody id="train-history-body"><tr><td colspan="6" class="muted">No training runs yet. Dispatch a run or let the schedule train.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="divider"></div>
+          <div class="section-label">How self-training works</div>
+          <p class="help" style="margin-top: 0;">Each GitHub Actions run mutates evaluation weights, human slip rate and opening weights, then plays self-play games to score the candidate against the incumbent. The website, desktop app, and Android APK WebView all load the same GitHub-stored profile.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOWNLOADS & DEPLOY ================= -->
+    <section class="view" id="view-downloads" data-view="downloads">
+      <div class="hero">
+        <div>
+          <h1>Downloads &amp; deployment</h1>
+          <p>Built inside <code>Desktop/inkwork</code> and ready to push to GitHub (not deployed yet). One self-created engine, zero local phone models, and flicker-free SVG arrows.</p>
+        </div>
+      </div>
+
+      <div class="grid three" style="margin-bottom: 16px;">
+        <div class="panel download-card">
+          <div class="dl-icon">&#128241;</div>
+          <h3>Android APK</h3>
+          <p>Thin signed WebView app connected to this GitHub website with native Android voice/speech recognition for Freefall, zero on-device AI models, and flicker-free SVG arrows.</p>
+          <div class="row">
+            <a class="btn green" id="apk-download-link" href="downloads/UniversalBoardAssist.apk" download>Download APK</a>
+            <span class="small muted" id="apk-size">checking&hellip;</span>
+          </div>
+          <p class="small faint mb-0">Stored at <code>assist/downloads/UniversalBoardAssist.apk</code> inside <code>inkwork</code>.</p>
+        </div>
+        <div class="panel download-card">
+          <div class="dl-icon">&#128421;</div>
+          <h3>Windows desktop app</h3>
+          <p>Universal Board Assist with screen board detection, Win32 capture-excluded overlay, human-like mouse click/drag auto-play, Freefall voice+screen click agent, and embedded dashboard &mdash; powered purely by Aurelia Self Engine.</p>
+          <div class="chips">
+            <span class="chip">Auto Mode ON</span>
+            <span class="chip">Freefall Voice+Click</span>
+            <span class="chip">F8 scan</span>
+            <span class="chip">F9 auto</span>
+            <span class="chip">No public engine</span>
+          </div>
+          <p class="small faint mb-0">Build output: <code>universal_app/dist_rebuilt/UniversalBoardAssist.exe</code></p>
+        </div>
+        <div class="panel download-card">
+          <div class="dl-icon">&#127760;</div>
+          <h3>GitHub Pages website</h3>
+          <p>Static, fast and portable inside <code>inkwork/assist/</code>. Training and state updates run in GitHub Actions and commit straight to <code>assist/data/</code>.</p>
+          <div class="row">
+            <a class="btn primary" href="index.html">Open site</a>
+            <a class="btn small" href="data/state.json" target="_blank" rel="noopener">state.json</a>
+            <a class="btn small" href="data/engine_profile.json" target="_blank" rel="noopener">profile.json</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Deploy on GitHub</h2>
+            <span class="badge green">GitHub Actions &amp; Pages</span>
+          </div>
+          <div class="stack">
+            <div class="step">
+              <div class="step-num">1</div>
+              <h4>Push <code>Desktop/inkwork</code> to GitHub</h4>
+              <p>Review changes in <code>Desktop/inkwork</code>, commit, and push to <code>main</code>. Everything is included: <code>assist/</code>, <code>assist-cloud/</code>, <code>.github/workflows/</code>, and <code>assist/downloads/UniversalBoardAssist.apk</code>.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">2</div>
+              <h4>Verify GitHub Pages</h4>
+              <p>In <strong>Settings &rarr; Pages</strong>, ensure Source is <strong>GitHub Actions</strong>. <code>pages.yml</code> publishes Inkwork and <code>/assist/</code> to <code>https://id727739-web.github.io/inkwork/assist/</code>.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">3</div>
+              <h4>Enable workflow permissions</h4>
+              <p>Under <strong>Actions &rarr; General &rarr; Workflow permissions</strong>, choose <strong>Read and write permissions</strong> so <code>train-assist.yml</code> and <code>play-assist.yml</code> can commit updated Aurelia generations and match logs.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">4</div>
+              <h4>Open the APK on your phone</h4>
+              <p>Install <code>UniversalBoardAssist.apk</code>. It connects directly to your GitHub Pages site and evaluates moves using the GitHub-trained Aurelia engine with zero phone model overhead and zero flickering arrows.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">System architecture</h2>
+              <span class="badge green">Aurelia Self Engine 1.0.0</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Component</th><th>Status</th></tr></thead>
+                <tbody>
+                  <tr><td>Engine (all clients)</td><td>Aurelia Self Engine &mdash; custom movegen, alpha-beta, quiescence, MultiPV, opening book, human calibration. Zero third-party engine binaries.</td></tr>
+                  <tr><td>Website</td><td><code>inkwork/assist/</code> &mdash; Live Preview, Play &amp; Analyze, GitHub &amp; Freefall, Training, Downloads.</td></tr>
+                  <tr><td>Desktop app</td><td>Python/PyQt6 with embedded dashboard, screen scanner, Win32 overlay, human-like mouse clicks, and Freefall voice+screen agent.</td></tr>
+                  <tr><td>Android APK</td><td>Thin signed WebView shell (~3 MB); loads <code>inkwork/assist/</code> from GitHub; zero phone models; flicker-free SVG arrows.</td></tr>
+                  <tr><td>GitHub automation</td><td><code>assist-cloud/</code> scripts + <code>pages.yml</code>, <code>train-assist.yml</code>, <code>play-assist.yml</code>, <code>assist-ci.yml</code>.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Daily match policy</h2>
+              <span class="badge gold">5 games &middot; 1 guaranteed loss</span>
+            </div>
+            <div class="quota-dots" id="downloads-quota-dots" style="margin-bottom: 10px;"></div>
+            <p class="help" style="margin-top: 0;">A UTC day runs up to 5 completed self-play sparring games. Game #2 (<code>FORCED_LOSS_INDEX</code>) resigns automatically so 1 loss is always recorded; the remaining games play with the trained human-like Aurelia profile.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Universal Board Assist &middot; Aurelia Self Engine 1.0.0 &middot; Freefall Voice+Screen &middot; built for Inkwork GitHub</span>
+    <span>Self-created engine &middot; all training &amp; state stored on GitHub</span>
+  </footer>
+
+  <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
+
+  <script src="data/data.js"></script>
+  <script src="vendor/chess.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/board.js"></script>
+  <script src="config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -242,7 +242,8 @@
     }
 
     _syncLocalTraining() {
-      this.trainer.setSuspended(this.root.hidden || document.hidden || this.subtab !== 'arena' || this.playerMatchLive);
+      const pinned = !!(global.InkworkFreefall && global.InkworkFreefall.trainingPinned);
+      this.trainer.setSuspended(!pinned && (this.root.hidden || document.hidden || this.subtab !== 'arena' || this.playerMatchLive));
     }
 
     _watchHostedTraining() {

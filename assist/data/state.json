@@ -1,0 +1,41 @@
+{
+  "updated_at": "2026-12-17T13:47:23Z",
+  "engine": {
+    "name": "Aurelia Self Engine",
+    "version": "1.0.0",
+    "generation": 1,
+    "trained_games": 16,
+    "profile_version": 1,
+    "last_trained_at": "2026-12-17T13:47:23Z"
+  },
+  "quota": {
+    "date": "2026-12-17",
+    "daily_limit": 5,
+    "played": 0,
+    "wins": 0,
+    "losses": 0,
+    "draws": 0,
+    "remaining": 5,
+    "forced_loss_index": 2,
+    "forced_loss_done": false
+  },
+  "live": {
+    "active": false,
+    "status": "idle",
+    "game_index": 0,
+    "opponent": "",
+    "color": "",
+    "moves": [],
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "last_move": "",
+    "preview_arrows": [],
+    "lines": [],
+    "eval": "-",
+    "depth": 0,
+    "message": "Waiting for the next cloud match.",
+    "forced_loss": false,
+    "updated_at": "2026-12-17T00:00:00Z"
+  },
+  "recent_games": [],
+  "history": []
+}

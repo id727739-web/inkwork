@@ -1,0 +1,34 @@
+name: Aurelia Daily Self-Play Runner
+
+on:
+  schedule:
+    - cron: "30 14 * * *"
+  workflow_dispatch:
+    inputs:
+      games:
+        description: "Max games to play today (cap 5/day)"
+        required: false
+        default: "5"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: assist-play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install python-chess
+        run: pip install --no-cache-dir chess
+      - name: Run daily Aurelia self-play quota
+        env:
+          GAMES: ${{ github.event.inputs.games || '5' }}
+        run: python assist-cloud/play_matches.py --games "$GAMES"

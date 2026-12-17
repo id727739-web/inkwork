@@ -26,8 +26,9 @@ jobs:
       - name: Prepare the browser app
         run: |
           mkdir public
-          cp index.html styles.css ink.js sync.js app.js qrcode.js sql-asm.js Kalam-Regular.woff2 Kalam-LICENSE.txt QRCODE-LICENSE.txt SQLJS-LICENSE.txt .nojekyll public/
+          cp index.html styles.css ink.js sync.js app.js freefall-web.js qrcode.js sql-asm.js Kalam-Regular.woff2 Kalam-LICENSE.txt QRCODE-LICENSE.txt SQLJS-LICENSE.txt .nojekyll public/
           cp -R chess public/chess
+          cp -R assist public/assist
       - name: Upload the website
         uses: actions/upload-pages-artifact@v5
         with:

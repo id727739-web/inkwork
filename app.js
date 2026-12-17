@@ -9,13 +9,13 @@ const groups = {
   accents: Array.from('äöüßÄÖÜẞàâáãåæçéèêëíìîïñóòôõøœúùûýÿšžğłčřş'),
   custom: []
 };
-const defaults = { style: 'demo', size: 33, spacing: 1.65, variation: 45, color: '#263d72', paper: 'plain', format: 'a4', seed: 56 };
+const defaults = { style: 'demo', size: 20, spacing: 2.15, letterSpacing: 0.24, wordSpacing: 0.68, variation: 45, color: '#263d72', paper: 'plain', format: 'a4', seed: 56 };
 const allowedColors = Array.from($('ink-options').querySelectorAll('button'), button => button.dataset.color);
 const drawCanvas = $('draw-canvas');
 const drawContext = drawCanvas.getContext('2d');
 const preview = $('preview-scroll');
 const pageCanvas = $('page-canvas');
-const handwritingFont = document.fonts.load('33px Kalam').catch(() => []);
+const handwritingFont = document.fonts.load('20px Kalam').catch(() => []);
 let storageError = false;
 let state = loadState();
 let activeChar = 'a';
@@ -34,6 +34,7 @@ let activatingArenaOwner = false;
 let activatingOnlinePlayers = false;
 let sqliteLibrary;
 let chessLab;
+let freefallWeb;
 let privateTower;
 let pendingTowerSession;
 const towerEndpoint = 'https://inkwork.psacard.online/api/trading-tower';
@@ -69,9 +70,25 @@ function loadState(snapshot) {
   }
   const options = { ...defaults };
   const savedOptions = saved.options || {};
-  for (const field of ['size', 'spacing', 'variation']) {
-    const control = $(field);
-    if (Number.isFinite(savedOptions[field])) options[field] = Math.min(+control.max, Math.max(+control.min, savedOptions[field]));
+  const sliderMap = [
+    ['size', 'size'],
+    ['spacing', 'spacing'],
+    ['letter-spacing', 'letterSpacing'],
+    ['word-spacing', 'wordSpacing'],
+    ['variation', 'variation']
+  ];
+  for (const [elId, key] of sliderMap) {
+    const control = $(elId);
+    if (control && Number.isFinite(savedOptions[key])) {
+      options[key] = Math.min(+control.max, Math.max(+control.min, savedOptions[key]));
+    }
+  }
+  if (saved.layoutVersion !== 2) {
+    // Migrate older cramped layouts to smaller, well-spaced handwriting defaults.
+    options.size = Number.isFinite(savedOptions.size) ? Math.min(26, Math.max(15, Math.round(savedOptions.size * 0.62))) : defaults.size;
+    options.spacing = Math.max(defaults.spacing, options.spacing);
+    options.letterSpacing = defaults.letterSpacing;
+    options.wordSpacing = defaults.wordSpacing;
   }
   if (['demo', 'personal'].includes(savedOptions.style)) options.style = savedOptions.style;
   if (allowedColors.includes(savedOptions.color)) options.color = savedOptions.color;
@@ -85,7 +102,8 @@ function loadState(snapshot) {
     options,
     samples: validateSamples(saved.samples),
     custom: Array.isArray(saved.custom) ? [...new Set(saved.custom.filter(validCharacter))].slice(0, 350) : [],
-    paperVersion: 2
+    paperVersion: 2,
+    layoutVersion: 2
   };
 }
 
@@ -123,13 +141,16 @@ function refreshControls() {
   const { options } = state;
   $('font-style').value = options.style;
   $('paper-format').value = options.format;
-  for (const field of ['size', 'spacing', 'variation']) {
-    const control = $(field);
-    control.value = options[field];
+  for (const [elId, key] of [['size', 'size'], ['spacing', 'spacing'], ['letter-spacing', 'letterSpacing'], ['word-spacing', 'wordSpacing'], ['variation', 'variation']]) {
+    const control = $(elId);
+    if (!control) continue;
+    control.value = options[key];
     control.style.setProperty('--progress', (100 * (control.value - control.min) / (control.max - control.min)) + '%');
   }
   $('size-output').value = options.size + ' px';
   $('spacing-output').value = options.spacing.toFixed(2) + '×';
+  $('letter-spacing-output').value = options.letterSpacing.toFixed(2) + '×';
+  $('word-spacing-output').value = options.wordSpacing.toFixed(2) + '×';
   $('variation-output').value = options.variation + '%';
   for (const button of $('ink-options').querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.color === options.color);
   for (const button of $('paper-options').querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.paper === options.paper);
@@ -193,7 +214,7 @@ function updatePreview() {
 function route() {
   const h = location.hash || '';
   const showTower = !!privateTower && h === '#trading-tower';
-  const mode = showTower ? 'tower' : h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : 'workspace';
+  const mode = showTower ? 'tower' : h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : h.startsWith('#freefall') ? 'freefall' : h.startsWith('#assist') ? 'assist' : 'workspace';
   if (privateTower) {
     privateTower.panel.hidden = !showTower;
     if (showTower) {
@@ -205,16 +226,23 @@ function route() {
   }
   const training = mode === 'samples';
   const isChess = mode === 'chess';
+  const isFreefall = mode === 'freefall';
+  const isAssist = mode === 'assist';
   $('samples').hidden = !training;
   $('workspace').hidden = mode !== 'workspace';
   $('chess').hidden = !isChess;
+  if ($('freefall')) $('freefall').hidden = !isFreefall;
+  if ($('assist')) $('assist').hidden = !isAssist;
   if (!isChess) chessLab?.hide();
+  if (!isFreefall) freefallWeb?.hide();
   $('export-wrap').style.visibility = mode === 'workspace' ? '' : 'hidden';
   closeExport();
   $('workspace-tab').toggleAttribute('aria-current', mode === 'workspace');
   $('samples-tab').toggleAttribute('aria-current', training);
   $('chess-tab').toggleAttribute('aria-current', isChess);
-  if (!showTower) $(isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
+  if ($('freefall-tab')) $('freefall-tab').toggleAttribute('aria-current', isFreefall);
+  if ($('assist-tab')) $('assist-tab').toggleAttribute('aria-current', isAssist);
+  if (!showTower) $(isAssist ? 'assist-tab' : isFreefall ? 'freefall-tab' : isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
   if (training) {
     const available = characters();
     if (!available.includes(activeChar)) activeChar = available[0] || '';
@@ -223,6 +251,12 @@ function route() {
     chessLab?.mount();
     chessLab?.show();
     chessLab?._syncRoomFromHash();
+  } else if (isFreefall) {
+    freefallWeb?.mount();
+    freefallWeb?.show();
+  } else if (isAssist) {
+    const frame = $('assist-frame');
+    if (frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src || 'assist/index.html');
   } else if (!showTower) {
     refreshControls();
     updatePreview();
@@ -787,7 +821,7 @@ $('reset-text').addEventListener('click', () => {
   $('draft').value = state.draft = example;
   changed(true);
 });
-for (const [id, option] of [['font-style', 'style'], ['paper-format', 'format'], ['size', 'size'], ['spacing', 'spacing'], ['variation', 'variation']]) {
+for (const [id, option] of [['font-style', 'style'], ['paper-format', 'format'], ['size', 'size'], ['spacing', 'spacing'], ['letter-spacing', 'letterSpacing'], ['word-spacing', 'wordSpacing'], ['variation', 'variation']]) {
   const control = $(id);
   control.addEventListener('input', () => {
     state.options[option] = control.type === 'range' ? Number(control.value) : control.value;
@@ -998,6 +1032,83 @@ if (window.ChessLabUI && $('chess')) {
       if (activatingOnlinePlayers) $('account-password').focus();
     }
   });
+}
+if (window.InkworkFreefallUI && $('freefall')) {
+  freefallWeb = new window.InkworkFreefallUI($('freefall'), {
+    getChessLab: () => chessLab,
+    onStudioCommand(raw) {
+      const low = String(raw || '').toLowerCase().trim();
+      if (/\b(?:open|go to|show|switch to)\s+(?:chess|chess lab)\b/.test(low)) {
+        location.hash = '#chess'; route(); return 'Opened Chess Lab.';
+      }
+      if (/\b(?:open|go to|show|switch to)\s+(?:handwriting|workspace|studio)\b/.test(low)) {
+        location.hash = '#workspace'; route(); return 'Opened Handwriting Studio.';
+      }
+      if (/\b(?:open|go to|show|switch to)\s+(?:samples|my handwriting|draw)\b/.test(low)) {
+        location.hash = '#samples'; route(); return 'Opened My Handwriting training pad.';
+      }
+      if (/\b(?:open|go to|show|switch to)\s+(?:assist|board assist)\b/.test(low)) {
+        location.hash = '#assist'; route(); return 'Opened Universal Board Assist.';
+      }
+      if (/\b(?:open|go to|show|switch to)\s+freefall\b/.test(low)) {
+        location.hash = '#freefall'; route(); return 'Already in Freefall.';
+      }
+      if (/\b(?:open\s+sync|sync\s+device|device\s+sync)\b/.test(low)) {
+        $('sync-dialog')?.showModal(); return 'Opened Device Sync.';
+      }
+      if (/\b(?:smaller|tiny|compact)\s*(?:writing|text|font)?\b/.test(low) || low.includes('make writing smaller')) {
+        state.options.size = 18;
+        state.options.spacing = Math.max(2.15, state.options.spacing);
+        state.options.letterSpacing = Math.max(0.26, state.options.letterSpacing || 0.24);
+        state.options.wordSpacing = Math.max(0.72, state.options.wordSpacing || 0.68);
+        changed();
+        return 'Set handwriting to smaller & wider spacing (18 px, 0.26× letter, 0.72× word).';
+      }
+      if (/\b(?:larger|bigger|big)\s*(?:writing|text|font)?\b/.test(low)) {
+        state.options.size = Math.min(42, Math.max(24, state.options.size + 4));
+        changed();
+        return `Increased handwriting size to ${state.options.size} px.`;
+      }
+      if (/\bmore\s+spac(?:ing|ed)\b/.test(low)) {
+        state.options.spacing = Math.min(3.0, +(state.options.spacing + 0.25).toFixed(2));
+        state.options.letterSpacing = Math.min(0.65, +((state.options.letterSpacing || 0.24) + 0.06).toFixed(2));
+        state.options.wordSpacing = Math.min(1.4, +((state.options.wordSpacing || 0.68) + 0.12).toFixed(2));
+        changed();
+        return 'Increased line, letter, and word spacing.';
+      }
+      if (/\bshuffle\b/.test(low)) {
+        state.options.seed = ((state.options.seed || 1) + 1) % 100000;
+        changed();
+        return 'Shuffled handwriting variation.';
+      }
+      const sizeMatch = low.match(/\b(?:size|text size)\s+(\d{1,2})\b/);
+      if (sizeMatch) {
+        state.options.size = Math.max(11, Math.min(42, Number(sizeMatch[1])));
+        changed();
+        return `Set text size to ${state.options.size} px.`;
+      }
+      if (/\bblue\s+ink\b/.test(low)) { state.options.color = '#263d72'; changed(); return 'Switched to blue ink.'; }
+      if (/\bblack\s+ink\b/.test(low)) { state.options.color = '#25272d'; changed(); return 'Switched to black ink.'; }
+      if (/\b(?:violet|purple)\s+ink\b/.test(low)) { state.options.color = '#4f427a'; changed(); return 'Switched to violet ink.'; }
+      if (/\bgreen\s+ink\b/.test(low)) { state.options.color = '#2e6556'; changed(); return 'Switched to green ink.'; }
+      if (/\b(?:ruled|lined)\s+paper\b/.test(low)) { state.options.paper = 'ruled'; changed(); return 'Switched to ruled paper.'; }
+      if (/\bgrid\s+paper\b/.test(low)) { state.options.paper = 'grid'; changed(); return 'Switched to grid paper.'; }
+      if (/\b(?:plain|white|blank)\s+paper\b/.test(low)) { state.options.paper = 'plain'; changed(); return 'Switched to plain paper.'; }
+      if (/\ba4\b/.test(low)) { state.options.format = 'a4'; changed(); return 'Switched to A4 paper.'; }
+      if (/\b(?:letter|us\s+letter)\b/.test(low)) { state.options.format = 'letter'; changed(); return 'Switched to US Letter paper.'; }
+      const writeMatch = raw.match(/^(?:write|type)\s+(.+)$/i);
+      if (writeMatch) {
+        $('draft').value = state.draft = writeMatch[1];
+        changed(true);
+        location.hash = '#workspace'; route();
+        return 'Wrote text in Handwriting Studio.';
+      }
+      if (/\bexport\s+png\b/.test(low)) { exportPage('png'); return 'Exporting PNG…'; }
+      if (/\bexport\s+pdf\b/.test(low)) { exportPage('pdf'); return 'Exporting PDF…'; }
+      return null;
+    }
+  });
+  window.InkworkFreefall = freefallWeb;
 }
 window.addEventListener('inkwork-arena-account', refreshPrivateTower);
 window.addEventListener('focus', refreshPrivateTower);

@@ -1,0 +1,852 @@
+/* Inkwork Freefall Web Agent — Voice & text controller for Chess Play, Live Training & Studio */
+(function (global) {
+  'use strict';
+
+  const FILES = 'abcdefgh';
+  const PIECE_WORDS = {
+    pawn: 'p', knight: 'n', horse: 'n', horsey: 'n',
+    bishop: 'b', rook: 'r', castle: 'r', tower: 'r',
+    queen: 'q', king: 'k'
+  };
+  const UNICODE = {
+    wp: '♙', wn: '♘', wb: '♗', wr: '♖', wq: '♕', wk: '♔',
+    bp: '♟', bn: '♞', bb: '♝', br: '♜', bq: '♛', bk: '♚'
+  };
+
+  class InkworkFreefallUI {
+    constructor(root, deps) {
+      this.root = root;
+      this.deps = deps || {};
+      this.mounted = false;
+      this.selectedSq = null;
+      this.legalTargets = [];
+      this.arrow = null;
+      this.trainingPinned = false;
+      this.logs = [];
+      this._pollTimer = null;
+      this._recognition = null;
+      this._listening = false;
+    }
+
+    _lab() {
+      return this.deps.getChessLab ? this.deps.getChessLab() : null;
+    }
+
+    async _ensureLabMounted() {
+      const lab = this._lab();
+      if (!lab) return null;
+      if (!lab.mounted) {
+        await lab.mount();
+      } else if (lab.trainerReady) {
+        await lab.trainerReady;
+      }
+      return lab;
+    }
+
+    mount() {
+      if (this.mounted || !this.root) return;
+      this.mounted = true;
+      this.root.innerHTML = `
+        <div class="ff-shell">
+          <header class="ff-hero">
+            <div class="ff-hero-id">
+              <img src="assist/icons/emblem.png" alt="Freefall" class="ff-emblem">
+              <div>
+                <h1>Freefall · Talk, it plays &amp; trains</h1>
+                <p>Tell Freefall anything by voice or text: play legal chess moves, analyze with Aurelia &amp; Neural Brain, train live games, or control Handwriting Studio.</p>
+              </div>
+            </div>
+            <div class="ff-hero-badges">
+              <span class="ff-pill" id="ff-web-status">Ready</span>
+              <span class="ff-pill green" id="ff-web-train-pill">Brain Gen 1</span>
+            </div>
+          </header>
+
+          <div class="ff-grid">
+            <div class="ff-panel ff-console-panel">
+              <div class="ff-panel-head">
+                <h2>Command &amp; Speech Console</h2>
+                <span class="ff-muted">Works 100% offline &amp; online</span>
+              </div>
+
+              <div class="ff-input-row">
+                <input id="ff-web-input" type="text" placeholder="Tell Freefall anything: e.g. 'play best move', 'knight to f3', 'start training', 'train 10 games', 'play magnus'…" autocomplete="off">
+                <button type="button" class="button primary" id="ff-web-run">Run</button>
+                <button type="button" class="button secondary ff-mic-btn" id="ff-web-mic" title="Speak a command">🎙 Speak</button>
+              </div>
+
+              <div class="ff-chips" id="ff-web-chips">
+                <button type="button" class="ff-chip" data-cmd="play best move">▶ Play best move</button>
+                <button type="button" class="ff-chip" data-cmd="analyze">🔍 Analyze</button>
+                <button type="button" class="ff-chip" data-cmd="Nf3">♞ Play Nf3</button>
+                <button type="button" class="ff-chip" data-cmd="castle kingside">♜ Castle O-O</button>
+                <button type="button" class="ff-chip" data-cmd="auto play on">⚡ Auto-play game</button>
+                <button type="button" class="ff-chip" data-cmd="start training">🧠 Start training</button>
+                <button type="button" class="ff-chip" data-cmd="stop training">⏸ Stop training</button>
+                <button type="button" class="ff-chip" data-cmd="train 10 games">🚀 Train 10 games</button>
+                <button type="button" class="ff-chip" data-cmd="training status">📊 Brain stats</button>
+                <button type="button" class="ff-chip" data-cmd="new game">↻ New game</button>
+                <button type="button" class="ff-chip" data-cmd="play magnus">🏆 Play Magnus</button>
+                <button type="button" class="ff-chip" data-cmd="make writing smaller">✍ Smaller writing</button>
+              </div>
+
+              <details class="ff-ai-box">
+                <summary>Optional AI Model &amp; Voice Reply (for general questions beyond instant commands)</summary>
+                <div class="ff-ai-grid">
+                  <label>Provider
+                    <select id="ff-web-provider">
+                      <option value="local" selected>Local Smart Agent (Instant Chess + Train + Studio)</option>
+                      <option value="gemini">Google Gemini (needs API key)</option>
+                      <option value="openai">OpenAI (needs API key)</option>
+                      <option value="openrouter">OpenRouter (needs API key)</option>
+                    </select>
+                  </label>
+                  <label>API Key (session only)
+                    <input id="ff-web-apikey" type="password" placeholder="Optional key for open chat" autocomplete="off">
+                  </label>
+                </div>
+                <label class="ff-voice-reply-row" style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.88rem;cursor:pointer;">
+                  <input id="ff-web-tts" type="checkbox">
+                  <span>Speak replies aloud (TTS)</span>
+                </label>
+              </details>
+
+              <div class="ff-log-head">
+                <strong>Activity Log</strong>
+                <button type="button" class="text-button" id="ff-web-clear-log">Clear</button>
+              </div>
+              <div class="ff-log" id="ff-web-log" aria-live="polite"></div>
+            </div>
+
+            <div class="ff-side">
+              <div class="ff-panel ff-board-panel">
+                <div class="ff-panel-head">
+                  <div>
+                    <h2 id="ff-board-opp">Magnus Carlsen (2850)</h2>
+                    <small id="ff-board-status" class="ff-muted">White to move</small>
+                  </div>
+                  <div class="ff-board-btns">
+                    <button type="button" class="button secondary ff-sm" id="ff-btn-hint">Hint</button>
+                    <button type="button" class="button secondary ff-sm" id="ff-btn-undo">Undo</button>
+                    <button type="button" class="button secondary ff-sm" id="ff-btn-flip">Flip</button>
+                    <button type="button" class="button secondary ff-sm" id="ff-btn-new">New</button>
+                  </div>
+                </div>
+
+                <div class="ff-board-wrap">
+                  <div class="ff-board" id="ff-web-board"></div>
+                  <svg class="ff-arrows" id="ff-web-arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
+                </div>
+
+                <div class="ff-fen-row">
+                  <span id="ff-web-opening" class="ff-opening">Starting Position</span>
+                  <span id="ff-web-eval" class="ff-eval">Eval 0.00</span>
+                </div>
+              </div>
+
+              <div class="ff-panel ff-train-panel">
+                <div class="ff-panel-head">
+                  <h2>Live Neural Training</h2>
+                  <span class="ff-pill" id="ff-train-state-badge">Standby</span>
+                </div>
+                <div class="ff-stats-grid">
+                  <div class="ff-stat"><span>Games Trained</span><strong id="ff-tr-games">0</strong></div>
+                  <div class="ff-stat"><span>Brain Elo</span><strong id="ff-tr-elo">1280</strong></div>
+                  <div class="ff-stat"><span>Neural Loss</span><strong id="ff-tr-loss">0.250</strong></div>
+                  <div class="ff-stat"><span>Opening Book</span><strong id="ff-tr-book">0</strong></div>
+                </div>
+                <div class="ff-train-controls">
+                  <select id="ff-tr-mix" aria-label="Training mix">
+                    <option value="all" selected>All Coaches &amp; Bots</option>
+                    <option value="pro">Pro Grandmasters</option>
+                    <option value="coaches">Chess.com Coaches</option>
+                    <option value="brain-self">Brain Self-Play</option>
+                  </select>
+                  <select id="ff-tr-speed" aria-label="Training speed">
+                    <option value="normal">Normal</option>
+                    <option value="fast" selected>Fast</option>
+                    <option value="turbo">Turbo</option>
+                  </select>
+                  <button type="button" class="button primary ff-sm" id="ff-tr-toggle">Start Training</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      this._bindEvents();
+      this._log('system', 'Freefall ready. Speak or type any chess, training, or studio command.');
+      this._ensureLabMounted().then(() => this.refresh());
+    }
+
+    show() {
+      if (!this.mounted) this.mount();
+      this._ensureLabMounted().then(() => this.refresh());
+      if (!this._pollTimer) {
+        this._pollTimer = setInterval(() => {
+          if (!this.root.hidden) this.refresh();
+        }, 750);
+      }
+    }
+
+    hide() {
+      if (this._pollTimer) {
+        clearInterval(this._pollTimer);
+        this._pollTimer = null;
+      }
+    }
+
+    _bindEvents() {
+      const q = id => this.root.querySelector('#' + id);
+      q('ff-web-run').addEventListener('click', () => this.runCommand(q('ff-web-input').value));
+      q('ff-web-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.runCommand(q('ff-web-input').value);
+        }
+      });
+      q('ff-web-mic').addEventListener('click', () => this.startVoice());
+      q('ff-web-clear-log').addEventListener('click', () => {
+        this.logs = [];
+        q('ff-web-log').replaceChildren();
+      });
+      for (const chip of this.root.querySelectorAll('#ff-web-chips [data-cmd]')) {
+        chip.addEventListener('click', () => {
+          const cmd = chip.getAttribute('data-cmd') || '';
+          q('ff-web-input').value = cmd;
+          this.runCommand(cmd);
+        });
+      }
+      q('ff-btn-hint').addEventListener('click', () => this.runCommand('analyze'));
+      q('ff-btn-undo').addEventListener('click', () => this.runCommand('undo'));
+      q('ff-btn-flip').addEventListener('click', () => this.runCommand('flip board'));
+      q('ff-btn-new').addEventListener('click', () => this.runCommand('new game'));
+
+      q('ff-tr-toggle').addEventListener('click', async () => {
+        const lab = await this._ensureLabMounted();
+        if (!lab) return;
+        const on = !(this.trainingPinned && lab.trainer.running);
+        this._setTrainingActive(on, lab);
+      });
+      q('ff-tr-mix').addEventListener('change', async e => {
+        const lab = await this._ensureLabMounted();
+        if (lab) lab.trainer.setMix(e.target.value);
+      });
+      q('ff-tr-speed').addEventListener('change', async e => {
+        const lab = await this._ensureLabMounted();
+        if (lab) lab.trainer.setSpeed(e.target.value);
+      });
+
+      const keyInput = q('ff-web-apikey');
+      try {
+        keyInput.value = sessionStorage.getItem('inkwork.freefall.apikey') || '';
+      } catch {}
+      keyInput.addEventListener('input', () => {
+        try { sessionStorage.setItem('inkwork.freefall.apikey', keyInput.value.trim()); } catch {}
+      });
+    }
+
+    _setTrainingActive(on, lab) {
+      this.trainingPinned = !!on;
+      lab.trainer.setRunning(!!on);
+      lab.trainer.setSuspended(!on && (lab.root.hidden || lab.subtab !== 'arena'));
+      this.refresh();
+    }
+
+    _log(kind, text) {
+      const box = this.root?.querySelector('#ff-web-log');
+      if (!box) return;
+      const item = document.createElement('div');
+      item.className = 'ff-log-item ff-log-' + kind;
+      const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      item.innerHTML = `<span class="ff-log-time">${stamp}</span><span class="ff-log-text"></span>`;
+      item.querySelector('.ff-log-text').textContent = text;
+      box.prepend(item);
+      while (box.children.length > 40) box.lastElementChild.remove();
+    }
+
+    _setStatus(text, ok = true) {
+      const el = this.root?.querySelector('#ff-web-status');
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'ff-pill ' + (ok ? 'green' : 'warn');
+    }
+
+    _normalizeSpeech(text) {
+      const files = { alpha: 'a', alfa: 'a', bravo: 'b', beta: 'b', charlie: 'c', delta: 'd', echo: 'e', foxtrot: 'f', golf: 'g', hotel: 'h' };
+      const ranks = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8' };
+      const toks = String(text || '').trim().split(/\s+/);
+      const out = [];
+      for (let i = 0; i < toks.length; i++) {
+        const a = toks[i].replace(/[,!?]+$/, '').toLowerCase();
+        const f = files[a] || (a.length === 1 && FILES.includes(a) ? a : null);
+        if (f && i + 1 < toks.length) {
+          const b = toks[i + 1].replace(/[,.!?]+$/, '').toLowerCase();
+          const r = ranks[b] || b;
+          if (/^[1-8]$/.test(r)) {
+            out.push(f + r);
+            i++;
+            continue;
+          }
+        }
+        out.push(toks[i]);
+      }
+      return out.join(' ');
+    }
+
+    _resolveChessMove(text, chess) {
+      const norm = this._normalizeSpeech(text);
+      const low = norm.toLowerCase().trim();
+      const legal = chess.moves({ verbose: true });
+      if (!legal.length) return null;
+
+      if (/\bcastle\s+(?:queen\s*side|long)\b/i.test(low) || /\b(?:O-O-O|0-0-0)\b/.test(norm)) {
+        return legal.find(m => m.flags.includes('q')) || null;
+      }
+      if (/\bcastle(?:\s+(?:king\s*side|short))?\b/i.test(low) || /\b(?:O-O|0-0)\b/.test(norm)) {
+        return legal.find(m => m.flags.includes('k')) || legal.find(m => m.flags.includes('q')) || null;
+      }
+
+      const uciMatch = low.match(/\b([a-h][1-8])\s*(?:to|->|-|\s)?\s*([a-h][1-8])\s*([qrbn])?\b/);
+      if (uciMatch) {
+        const promo = uciMatch[3] || '';
+        const found = legal.find(m => m.from === uciMatch[1] && m.to === uciMatch[2] && (!promo || m.promotion === promo));
+        if (found) return found;
+      }
+
+      const cleanedSan = norm.replace(/^(?:play|move|chess)\s+/i, '').replace(/[.!?]+$/, '').trim();
+      const hasPieceWord = Object.keys(PIECE_WORDS).some(w => new RegExp('\\b' + w + '\\b', 'i').test(low));
+      if (!hasPieceWord) {
+        const exact = legal.find(m => m.san.replace(/[+#]/g, '').toLowerCase() === cleanedSan.toLowerCase());
+        if (exact) return exact;
+      }
+
+      const sqMatch = low.match(/\b([a-h][1-8])\b/);
+      if (sqMatch) {
+        let pieceFilter = null;
+        for (const [word, code] of Object.entries(PIECE_WORDS)) {
+          if (new RegExp('\\b' + word + '\\b', 'i').test(low)) {
+            pieceFilter = code;
+            break;
+          }
+        }
+        const wantCap = /\b(?:take|takes|capture|captures)\b/i.test(low);
+        const matches = legal.filter(m =>
+          m.to === sqMatch[1] &&
+          (!pieceFilter || m.piece === pieceFilter) &&
+          (!wantCap || m.captured)
+        );
+        if (matches.length) return matches.find(m => !m.promotion || m.promotion === 'q') || matches[0];
+      }
+      return null;
+    }
+
+    _speakReply(text) {
+      const ttsOn = !!this.root?.querySelector('#ff-web-tts')?.checked;
+      if (!ttsOn || !text) return;
+      const clean = String(text).replace(/[·→]/g, ' ').slice(0, 220);
+      if (global.InkworkAndroidBridge && typeof global.InkworkAndroidBridge.speak === 'function') {
+        try { global.InkworkAndroidBridge.speak(clean); return; } catch {}
+      }
+      if (global.speechSynthesis && typeof global.SpeechSynthesisUtterance === 'function') {
+        try {
+          global.speechSynthesis.cancel();
+          const u = new global.SpeechSynthesisUtterance(clean);
+          u.lang = 'en-US';
+          global.speechSynthesis.speak(u);
+        } catch {}
+      }
+    }
+
+    _reply(text, statusText = null, ok = true) {
+      if (statusText !== null) this._setStatus(statusText, ok);
+      this._log('agent', text);
+      this._speakReply(text);
+      return text;
+    }
+
+    async _runQuickTrainingBatch(lab, count) {
+      const n = Math.max(1, Math.min(100, count));
+      let played = 0;
+      const startGames = lab.trainer.brain.gamesTrained;
+      for (let i = 0; i < n; i++) {
+        const g = lab.trainer._createGameSlot();
+        let plies = 0;
+        while (!g.chess.isGameOver() && plies < 90) {
+          const bot = g.chess.turn() === 'w' ? g.white : g.black;
+          const mv = lab.trainer.brain.chooseBotMove(g.chess, bot, 'arena', 45);
+          if (!mv) break;
+          const info = lab.trainer.brain.extractFeatures(g.chess);
+          g.trajectory.push({ turn: g.chess.turn(), feats: info.feats, posVec: info.posVec });
+          g.chess.move(mv);
+          plies++;
+        }
+        let resW = 0;
+        if (g.chess.isCheckmate()) resW = g.chess.turn() === 'w' ? -1 : 1;
+        lab.trainer.brain.learnFromGame(g.trajectory, resW, g.white.id, g.black.id, g.chess.history().slice(0, 10));
+        played++;
+      }
+      await lab.trainer.saveToStorage();
+      lab._refreshStats?.();
+      this.refresh();
+      const delta = lab.trainer.brain.gamesTrained - startGames;
+      return `Trained ${played} games (+${delta} total · Brain Elo ${Math.round(lab.trainer.brain.elo)}).`;
+    }
+
+    async _askExternalModel(command, lab) {
+      const provider = this.root.querySelector('#ff-web-provider')?.value || 'local';
+      const apiKey = (this.root.querySelector('#ff-web-apikey')?.value || '').trim();
+      if (provider === 'local' || !apiKey) return null;
+
+      const fen = lab ? lab.playChess.fen() : 'unknown';
+      const brainInfo = lab ? `Brain Gen ${lab.trainer.brain.generation}, Elo ${Math.round(lab.trainer.brain.elo)}, games ${lab.trainer.brain.gamesTrained}` : '';
+      const sys = 'You are Freefall inside Inkwork. Current chess FEN: ' + fen + '. ' + brainInfo +
+        '. Reply concisely in plain text. If the user wants an action, include one token: PLAY_BEST, ANALYZE, START_TRAIN, STOP_TRAIN, TRAIN_10, NEW_GAME, AUTO_ON, AUTO_OFF, or a UCI move like e2e4.';
+      try {
+        if (provider === 'gemini') {
+          const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: sys + '\nUser: ' + command }] }] })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        }
+        if (provider === 'openai' || provider === 'openrouter') {
+          const url = provider === 'openrouter'
+            ? 'https://openrouter.ai/api/v1/chat/completions'
+            : 'https://api.openai.com/v1/chat/completions';
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
+            body: JSON.stringify({
+              model: provider === 'openrouter' ? 'openai/gpt-4o-mini' : 'gpt-4o-mini',
+              messages: [{ role: 'system', content: sys }, { role: 'user', content: command }]
+            })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          return data?.choices?.[0]?.message?.content || '';
+        }
+      } catch (err) {
+        return 'Model call failed: ' + (err?.message || err);
+      }
+      return null;
+    }
+
+    async _applyAiActionTokens(reply, lab) {
+      if (!reply || !lab) return null;
+      const tokens = String(reply);
+      if (/\bPLAY_BEST\b/.test(tokens)) return this.runCommand('play best move');
+      if (/\bANALYZE\b/.test(tokens)) return this.runCommand('analyze');
+      if (/\bSTART_TRAIN\b/.test(tokens)) return this.runCommand('start training');
+      if (/\bSTOP_TRAIN\b/.test(tokens)) return this.runCommand('stop training');
+      if (/\bTRAIN_10\b/.test(tokens)) return this.runCommand('train 10 games');
+      if (/\bNEW_GAME\b/.test(tokens)) return this.runCommand('new game');
+      if (/\bAUTO_ON\b/.test(tokens)) return this.runCommand('auto play on');
+      if (/\bAUTO_OFF\b/.test(tokens)) return this.runCommand('auto play off');
+      const uci = tokens.match(/\b([a-h][1-8][a-h][1-8][qrbn]?)\b/);
+      if (uci) {
+        const mv = this._resolveChessMove(uci[1], lab.playChess);
+        if (mv && lab.playChess.turn() === lab.playerColor) {
+          this.arrow = { from: mv.from, to: mv.to };
+          lab._executeHumanMove(mv);
+          this.refresh();
+          return `AI played ${mv.san} (${mv.from}→${mv.to}).`;
+        }
+      }
+      return null;
+    }
+
+    async runCommand(raw) {
+      const cmd = String(raw || '').trim();
+      if (!cmd) return;
+      this._log('user', cmd);
+      const inputEl = this.root?.querySelector('#ff-web-input');
+      if (inputEl && inputEl.value.trim() === cmd) inputEl.value = '';
+
+      const low = cmd.toLowerCase().replace(/[.!?]+$/, '').trim()
+        .replace(/^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can\s+you\s+)+/, '').trim();
+      const lab = await this._ensureLabMounted();
+
+      if (low === 'help' || low === 'commands' || low.includes('what can you do')) {
+        return this._reply(
+          'Commands: play best move, Nf3, knight to f3, castle kingside, analyze, auto play on/off, new game, undo, flip, resign, play magnus, play brain, play as black, start training, stop training, train 10 games, turbo training, training status, open assist/chess/handwriting, write <text>.',
+          'Ready'
+        );
+      }
+
+      // 1. Training commands
+      const trainBatchMatch = low.match(/\btrain\s+(\d{1,3})\s+games?\b/);
+      if (trainBatchMatch && lab) {
+        const count = Number(trainBatchMatch[1]);
+        this._setStatus(`Training ${count} games…`);
+        const msg = await this._runQuickTrainingBatch(lab, count);
+        return this._reply(msg, 'Training complete');
+      }
+
+      if (lab && (/\b(?:turbo|fast|normal)\s+train(?:ing)?\b/.test(low) || /\b(?:training\s+speed|speed)\s+(turbo|fast|normal)\b/.test(low))) {
+        const m = low.match(/\b(turbo|fast|normal)\b/);
+        const spd = m ? m[1] : 'fast';
+        lab.trainer.setSpeed(spd);
+        this._setTrainingActive(true, lab);
+        return this._reply(`Training speed set to ${spd} and running (${lab.trainer.mix}).`, `Training (${spd})`);
+      }
+
+      const concMatch = low.match(/\b(?:concurrency|threads|slots|parallel)\s+(\d{1,3})\b/);
+      if (concMatch && lab) {
+        const count = Number(concMatch[1]);
+        lab.trainer.setConcurrency(count);
+        this.refresh();
+        return this._reply(`Training concurrency set to ${lab.trainer.targetCount} parallel games.`, 'Updated');
+      }
+
+      if (lab && /\b(?:reset|wipe|clear)\s+brain\b/.test(low)) {
+        await lab.trainer.resetBrain();
+        this.refresh();
+        return this._reply('Neural Brain reset to Generation 1.', 'Brain reset');
+      }
+
+      if (lab && /\b(?:training\s+status|brain\s+status|brain\s+stats|stats|elo|status)\b/.test(low)) {
+        const b = lab.trainer.brain;
+        const st = (this.trainingPinned && lab.trainer.running) ? 'Live' : 'Paused';
+        return this._reply(
+          `Brain Gen ${b.generation} · Elo ${Math.round(b.elo)} · Games ${b.gamesTrained.toLocaleString()} · Loss ${b.lossEma.toFixed(3)} · Book ${Object.keys(b.openingBook).length} · Training: ${st} (${lab.trainer.mix}, ${lab.trainer.speed}).`,
+          `Brain Elo ${Math.round(b.elo)}`
+        );
+      }
+
+      if (/\b(?:start|resume|enable|begin|keep)\s+train(?:ing)?\b/.test(low) || low === 'train') {
+        if (lab) {
+          if (low.includes('pro') || low.includes('grandmaster')) lab.trainer.setMix('pro');
+          else if (low.includes('coach')) lab.trainer.setMix('coaches');
+          else if (low.includes('self')) lab.trainer.setMix('brain-self');
+          this._setTrainingActive(true, lab);
+          return this._reply(`Live neural training started (${lab.trainer.mix}, ${lab.trainer.speed}).`, 'Training Live');
+        }
+      }
+
+      if (/\b(?:stop|pause|halt|disable)\s+train(?:ing)?\b/.test(low)) {
+        if (lab) {
+          this._setTrainingActive(false, lab);
+          return this._reply(
+            `Training paused at ${lab.trainer.brain.gamesTrained} games (Elo ${Math.round(lab.trainer.brain.elo)}).`,
+            'Training Paused'
+          );
+        }
+      }
+
+      if (/\btrain\s+(pro|grandmasters?|coaches|all|self|brain)\b/.test(low) && lab) {
+        const m = low.match(/\btrain\s+(pro|grandmasters?|coaches|all|self|brain)\b/);
+        const mix = m[1].startsWith('pro') || m[1].startsWith('grand') ? 'pro' : m[1] === 'coaches' ? 'coaches' : (m[1] === 'self' || m[1] === 'brain') ? 'brain-self' : 'all';
+        lab.trainer.setMix(mix);
+        this._setTrainingActive(true, lab);
+        return this._reply(`Switched training mix to ${mix} and started live training.`, 'Training Live');
+      }
+
+      // 2. Chess Bot selection & Game controls
+      if (lab && /\b(?:play\s+(?:against|vs)?|challenge|switch\s+bot\s+to)\s+([a-z0-9 .-]{3,})$/.test(low)) {
+        const target = low.match(/\b(?:play\s+(?:against|vs)?|challenge|switch\s+bot\s+to)\s+([a-z0-9 .-]{3,})$/)[1].trim();
+        if (!['chess', 'best move', 'a move', 'move', 'as white', 'as black', 'a full game', 'full game', 'yourself', 'self'].includes(target)) {
+          const bots = global.ChessBots?.BOTS || [];
+          const hit = bots.find(b => b.name.toLowerCase().includes(target) || b.id.toLowerCase() === target);
+          if (hit) {
+            lab.playBot = hit;
+            lab._startNewPlayGame(true);
+            this.arrow = null;
+            this.refresh();
+            return this._reply(`Started a new game vs ${hit.name} (${hit.elo}).`, `Playing ${hit.name}`);
+          }
+        }
+      }
+
+      if (lab && /\b(?:new\s+game|reset\s+game|restart\s+game|restart|start\s+over)\b/.test(low)) {
+        lab._startNewPlayGame();
+        this.arrow = null;
+        this.refresh();
+        return this._reply(`New game started vs ${lab.playBot.name}.`, 'New Game');
+      }
+      if (lab && /\b(?:resign|forfeit|give\s+up)\b/.test(low)) {
+        lab._resignGame();
+        this.refresh();
+        return this._reply('Resigned current game.', 'Resigned');
+      }
+      if (lab && /\b(?:undo|take\s+back)\b/.test(low)) {
+        lab._undoPlayMove();
+        this.arrow = null;
+        this.refresh();
+        return this._reply('Undid last move.');
+      }
+      if (lab && /\b(?:flip\s+board|flip)\b/.test(low)) {
+        lab.boardFlipped = !lab.boardFlipped;
+        lab._renderPlayBoard();
+        this.refresh();
+        return this._reply('Flipped board.');
+      }
+      if (lab && /\b(?:play\s+as|switch\s+to|side)\s+(white|black)\b/.test(low)) {
+        const side = low.match(/\b(?:play\s+as|switch\s+to|side)\s+(white|black)\b/)[1];
+        lab.playerColor = side === 'black' ? 'b' : 'w';
+        lab.root.querySelector('#play-side').value = lab.playerColor;
+        lab._startNewPlayGame(true);
+        this.arrow = null;
+        this.refresh();
+        return this._reply(`Playing as ${side}.`, `Side: ${side}`);
+      }
+      if (lab && /\b(?:auto\s*play\s*on|enable\s+auto|auto\s+on|play\s+full\s+game|play\s+yourself|watch\s+game|auto\s*play)\b/.test(low) && !low.includes('off') && !low.includes('stop')) {
+        if (lab.playChess.isGameOver()) lab._startNewPlayGame(true);
+        lab._startAutoPlay();
+        this.refresh();
+        return this._reply('Auto-play enabled — Freefall is playing the game.', 'Auto-Play ON');
+      }
+      if (lab && /\b(?:auto\s*play\s*off|disable\s+auto|auto\s+off|stop\s+auto)\b/.test(low)) {
+        lab._stopAutoPlay();
+        this.refresh();
+        return this._reply('Auto-play disabled.', 'Auto-Play OFF');
+      }
+
+      // 3. Chess Analysis & Moves
+      if (lab && /\b(?:analyze|analyse|hint|best\s+move\?|what'?s\s+the\s+best\s+move|eval|evaluation|who\s+is\s+winning)\b/.test(low) && !low.includes('play best')) {
+        if (lab.playChess.isGameOver()) {
+          return this._reply('Game is already over. Say "new game" to start again.');
+        }
+        const best = lab.trainer.brain.chooseBotMove(lab.playChess, global.ChessBots.BOT_MAP.magnus, 'play', 220);
+        const cp = lab.trainer.brain.evaluateFast(lab.playChess, true);
+        const whiteCp = lab.playChess.turn() === 'w' ? cp : -cp;
+        const evalStr = (whiteCp >= 0 ? '+' : '') + (whiteCp / 100).toFixed(2);
+        if (best) {
+          this.arrow = { from: best.from, to: best.to };
+          this.refresh();
+          return this._reply(`Best move: ${best.san} (${best.from}→${best.to}) · Eval ${evalStr}`, `Best ${best.san} (${evalStr})`);
+        }
+      }
+
+      if (lab && /\b(?:play\s+best|best\s+move|play\s+chess|make\s+a?\s*move|your\s+move|play\s+for\s+me)\b/.test(low)) {
+        if (lab.playChess.isGameOver()) {
+          lab._startNewPlayGame(true);
+        }
+        if (lab.playChess.turn() !== lab.playerColor) {
+          await lab._triggerBotMove();
+        }
+        const chosen = lab.trainer.brain.chooseBotMove(lab.playChess, global.ChessBots.BOT_MAP.magnus, 'play', 220);
+        if (chosen) {
+          this.arrow = { from: chosen.from, to: chosen.to };
+          lab._executeHumanMove(chosen);
+          this.refresh();
+          return this._reply(`Played ${chosen.san} (${chosen.from}→${chosen.to}).`, `Played ${chosen.san}`);
+        }
+      }
+
+      if (lab) {
+        const moveObj = this._resolveChessMove(cmd, lab.playChess);
+        if (moveObj) {
+          if (lab.playChess.turn() !== lab.playerColor) {
+            return this._reply('Wait a moment — bot is finishing its move.', 'Bot thinking', false);
+          }
+          this.arrow = { from: moveObj.from, to: moveObj.to };
+          lab._executeHumanMove(moveObj);
+          this.refresh();
+          return this._reply(`Played ${moveObj.san} (${moveObj.from}→${moveObj.to}).`, `Played ${moveObj.san}`);
+        }
+      }
+
+      // 4. Studio & Navigation commands
+      if (this.deps.onStudioCommand) {
+        const studioMsg = this.deps.onStudioCommand(cmd);
+        if (studioMsg) {
+          return this._reply(studioMsg, studioMsg);
+        }
+      }
+
+      // 5. Optional LLM provider fallback + action execution
+      const aiReply = await this._askExternalModel(cmd, lab);
+      if (aiReply) {
+        const acted = await this._applyAiActionTokens(aiReply, lab);
+        if (acted) return acted;
+        return this._reply(aiReply);
+      }
+
+      const helpMsg = `Ready for "${cmd}". Try: "play best move", "Nf3", "castle kingside", "analyze", "auto play on", "start training", "train 10 games", "turbo training", "training status", "play magnus", "open assist", or "smaller writing".`;
+      return this._reply(helpMsg, 'Command ready', false);
+    }
+
+    receiveSpeech(transcript) {
+      const text = String(transcript || '').trim();
+      if (!text) return;
+      const inputEl = this.root?.querySelector('#ff-web-input');
+      if (inputEl) inputEl.value = text;
+      return this.runCommand(text);
+    }
+
+    startVoice() {
+      const micBtn = this.root?.querySelector('#ff-web-mic');
+      if (global.InkworkAndroidBridge && typeof global.InkworkAndroidBridge.startSpeech === 'function') {
+        global.InkworkAndroidBridge.startSpeech();
+        this._setStatus('Listening (Android mic)…');
+        return;
+      }
+      const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
+      if (!SR) {
+        this._setStatus('Speech unavailable here — type command', false);
+        this._log('agent', 'Browser SpeechRecognition is unavailable; type your command or use the Android APK mic button.');
+        return;
+      }
+      if (this._listening && this._recognition) {
+        this._recognition.stop();
+        return;
+      }
+      const rec = new SR();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      this._recognition = rec;
+      this._listening = true;
+      if (micBtn) micBtn.textContent = '⏹ Listening…';
+      this._setStatus('Listening…');
+      rec.onresult = ev => {
+        const transcript = ev?.results?.[0]?.[0]?.transcript || '';
+        if (transcript) this.receiveSpeech(transcript);
+      };
+      rec.onerror = ev => {
+        this._setStatus('Mic error: ' + (ev.error || 'failed'), false);
+      };
+      rec.onend = () => {
+        this._listening = false;
+        if (micBtn) micBtn.textContent = '🎙 Speak';
+      };
+      rec.start();
+    }
+
+    _handleBoardClick(sq) {
+      const lab = this._lab();
+      if (!lab || lab.botThinking || lab.playRecorded || lab.playChess.isGameOver()) return;
+      if (lab.playChess.turn() !== lab.playerColor) return;
+      const hit = this.legalTargets.find(m => m.to === sq);
+      if (hit) {
+        const promoHit = this.legalTargets.find(m => m.to === sq && (!m.promotion || m.promotion === 'q')) || hit;
+        this.selectedSq = null;
+        this.legalTargets = [];
+        this.arrow = { from: promoHit.from, to: promoHit.to };
+        lab._executeHumanMove(promoHit);
+        this.refresh();
+        return;
+      }
+      const pc = lab.playChess.get(sq);
+      if (pc && pc.color === lab.playerColor) {
+        this.selectedSq = sq;
+        this.legalTargets = lab.playChess.moves({ square: sq, verbose: true });
+      } else {
+        this.selectedSq = null;
+        this.legalTargets = [];
+      }
+      this.refresh();
+    }
+
+    refresh() {
+      const lab = this._lab();
+      if (!lab || !this.mounted) return;
+      const q = id => this.root.querySelector('#' + id);
+
+      const brain = lab.trainer.brain;
+      const trOn = !!lab.trainer.running;
+      q('ff-web-train-pill').textContent = `Brain Gen ${brain.generation} · Elo ${Math.round(brain.elo)}`;
+      q('ff-tr-games').textContent = brain.gamesTrained.toLocaleString();
+      q('ff-tr-elo').textContent = String(Math.round(brain.elo));
+      q('ff-tr-loss').textContent = brain.lossEma.toFixed(3);
+      q('ff-tr-book').textContent = Object.keys(brain.openingBook).length.toLocaleString();
+      q('ff-tr-mix').value = lab.trainer.mix;
+      q('ff-tr-speed').value = lab.trainer.speed;
+
+      const trBadge = q('ff-train-state-badge');
+      const activeNow = trOn && (this.trainingPinned || !lab.trainer.suspended);
+      trBadge.textContent = activeNow ? 'Training Live' : (trOn ? 'Ready' : 'Paused');
+      trBadge.className = 'ff-pill ' + (activeNow ? 'green' : '');
+      q('ff-tr-toggle').textContent = (this.trainingPinned && trOn) ? 'Pause Training' : 'Start Training';
+
+      q('ff-board-opp').textContent = `${lab.playBot.name} (${lab.playBot.id === 'brain' ? Math.round(brain.elo) : lab.playBot.elo})`;
+      let st = lab.playChess.turn() === lab.playerColor ? 'Your turn' : `${lab.playBot.name} thinking…`;
+      if (lab.playChess.isCheckmate()) st = `Checkmate · ${lab.playChess.turn() === 'w' ? 'Black' : 'White'} wins!`;
+      else if (lab.playChess.isDraw()) st = 'Draw';
+      else if (lab.playChess.isCheck()) st += ' · Check!';
+      q('ff-board-status').textContent = st;
+
+      const evalSide = brain.evaluateFast(lab.playChess, true);
+      const whiteCp = lab.playChess.turn() === 'w' ? evalSide : -evalSide;
+      q('ff-web-eval').textContent = 'Eval ' + (whiteCp >= 0 ? '+' : '') + (whiteCp / 100).toFixed(2);
+      q('ff-web-opening').textContent = global.ChessTrainer.detectOpening(lab.playChess.history());
+
+      const boardEl = q('ff-web-board');
+      boardEl.replaceChildren();
+      const pos = lab.playChess.board();
+      const targetSet = new Set(this.legalTargets.map(m => m.to));
+      for (let vr = 0; vr < 8; vr++) {
+        for (let vc = 0; vc < 8; vc++) {
+          const r = lab.boardFlipped ? 7 - vr : vr;
+          const c = lab.boardFlipped ? 7 - vc : vc;
+          const sq = FILES[c] + (8 - r);
+          const pc = pos[r][c];
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'ff-sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+          if (this.selectedSq === sq) cell.classList.add('selected');
+          if (lab.lastPlayMove && (lab.lastPlayMove.from === sq || lab.lastPlayMove.to === sq)) cell.classList.add('last');
+          if (targetSet.has(sq)) cell.classList.add(pc ? 'cap' : 'dot');
+          if (pc) {
+            const span = document.createElement('span');
+            span.className = 'ff-piece ' + pc.color;
+            span.textContent = UNICODE[pc.color + pc.type];
+            cell.append(span);
+          }
+          cell.addEventListener('click', () => this._handleBoardClick(sq));
+          boardEl.append(cell);
+        }
+      }
+
+      const svg = q('ff-web-arrows');
+      svg.replaceChildren();
+      if (this.arrow) {
+        const coords = sqName => {
+          const f = FILES.indexOf(sqName[0]);
+          const r = 8 - Number(sqName[1]);
+          const vc = lab.boardFlipped ? 7 - f : f;
+          const vr = lab.boardFlipped ? 7 - r : r;
+          return { x: vc * 100 + 50, y: vr * 100 + 50 };
+        };
+        const a = coords(this.arrow.from);
+        const b = coords(this.arrow.to);
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist, uy = dy / dist;
+        const ns = 'http://www.w3.org/2000/svg';
+        const defs = document.createElementNS(ns, 'defs');
+        const marker = document.createElementNS(ns, 'marker');
+        marker.setAttribute('id', 'ff-arrow-head');
+        marker.setAttribute('viewBox', '0 0 10 10');
+        marker.setAttribute('refX', '6');
+        marker.setAttribute('refY', '5');
+        marker.setAttribute('markerWidth', '4.2');
+        marker.setAttribute('markerHeight', '4.2');
+        marker.setAttribute('orient', 'auto-start-reverse');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M 0 1 L 10 5 L 0 9 z');
+        path.setAttribute('fill', '#34d399');
+        marker.append(path);
+        defs.append(marker);
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('x1', String(a.x + ux * 14));
+        line.setAttribute('y1', String(a.y + uy * 14));
+        line.setAttribute('x2', String(b.x - ux * 16));
+        line.setAttribute('y2', String(b.y - uy * 16));
+        line.setAttribute('stroke', '#34d399');
+        line.setAttribute('stroke-width', '15');
+        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('stroke-opacity', '0.86');
+        line.setAttribute('marker-end', 'url(#ff-arrow-head)');
+        svg.append(defs, line);
+      }
+    }
+  }
+
+  global.InkworkFreefallUI = InkworkFreefallUI;
+})(window);

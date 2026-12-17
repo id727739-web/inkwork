@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aurelia Engine Bridge</title>
+</head>
+<body style="background:#070d1a;color:#cbd5e1;font-family:system-ui,sans-serif;padding:16px;">
+  <div id="status">Loading Aurelia Self Engine from GitHub...</div>
+  <script src="data/data.js"></script>
+  <script src="vendor/chess.js"></script>
+  <script src="js/engine.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var Engine = window.AureliaEngine;
+      var activeProfile = (window.BOARD_ASSIST_DATA && window.BOARD_ASSIST_DATA.profile) || Engine.DEFAULT_PROFILE;
+      var statusEl = document.getElementById("status");
+
+      async function refreshProfileFromSite() {
+        if (location.protocol === "file:") return;
+        try {
+          var res = await fetch("data/engine_profile.json?_t=" + Date.now(), { cache: "no-store" });
+          if (res.ok) {
+            activeProfile = await res.json();
+            if (statusEl) {
+              statusEl.textContent = "Aurelia Gen " + (activeProfile.generation || 1) + " ready (GitHub hosted)";
+            }
+          }
+        } catch (_err) {
+          if (statusEl) statusEl.textContent = "Aurelia Gen " + (activeProfile.generation || 1) + " ready (snapshot)";
+        }
+      }
+
+      window.AureliaAndroidBridge = {
+        getInfo: function () {
+          return JSON.stringify({
+            engine: Engine.ENGINE_NAME,
+            version: Engine.VERSION,
+            generation: activeProfile.generation || 1
+          });
+        },
+        analyze: function (reqId, fen, style, multiPv, maxDepth, movetimeMs) {
+          setTimeout(function () {
+            try {
+              var opts = {
+                style: style || "Human",
+                profile: activeProfile,
+                multiPv: multiPv || 3,
+                maxDepth: maxDepth > 0 ? maxDepth : undefined,
+                movetimeMs: movetimeMs > 0 ? movetimeMs : undefined,
+                useBook: true
+              };
+              var res = Engine.chooseMove(fen, opts);
+              var payload = JSON.stringify({ reqId: reqId, ok: true, result: res });
+              if (window.AndroidBridge && window.AndroidBridge.onResult) {
+                window.AndroidBridge.onResult(payload);
+              }
+            } catch (err) {
+              var errPayload = JSON.stringify({ reqId: reqId, ok: false, error: String(err && err.message ? err.message : err) });
+              if (window.AndroidBridge && window.AndroidBridge.onResult) {
+                window.AndroidBridge.onResult(errPayload);
+              }
+            }
+          }, 0);
+        }
+      };
+
+      refreshProfileFromSite();
+      if (statusEl) {
+        statusEl.textContent = "Aurelia Gen " + (activeProfile.generation || 1) + " ready";
+      }
+      if (window.AndroidBridge && window.AndroidBridge.onReady) {
+        window.AndroidBridge.onReady(window.AureliaAndroidBridge.getInfo());
+      }
+    })();
+  </script>
+</body>
+</html>

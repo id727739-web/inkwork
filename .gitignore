@@ -1,4 +1,17 @@
 dist/
+universal_app/build/
+universal_app/assets/stockfish.exe
+roblox_piano_tool/build/
+roblox_piano_tool/dist/
+android_app/.gradle/
+android_app/.kotlin/
+android_app/build/
+android_app/app/build/
+android_app/local.properties
+android_app/*.jks
+__pycache__/
+.pytest_cache/
+*.pyc
 node_modules/
 .sync-rooms.json
 *.log

@@ -1,0 +1,38 @@
+{
+	"manifest_version": 3,
+	"name": "Board Assist — Aurelia Self Engine",
+	"version": "2.0.0",
+	"description": "Self-created Aurelia Self Engine board assistant with human-like play, flicker-free arrows and auto-play.",
+	"icons": {
+		"48": "icons/icon-48.png",
+		"96": "icons/icon-96.png",
+		"128": "icons/icon-128.png",
+		"256": "icons/icon-256.png"
+	},
+	"permissions": [
+		"offscreen",
+		"power"
+	],
+	"host_permissions": [
+		"*://*.chess.com/*"
+	],
+	"content_security_policy": {
+		"extension_pages": "script-src 'self'; object-src 'self';"
+	},
+	"content_scripts": [
+		{
+			"matches": ["*://*.chess.com/*"],
+			"js": ["page_bridge.js"],
+			"world": "MAIN",
+			"run_at": "document_idle"
+		},
+		{
+			"matches": ["*://*.chess.com/*"],
+			"js": ["chess.js", "content.js"],
+			"run_at": "document_idle"
+		}
+	],
+	"background": {
+		"service_worker": "background.js"
+	}
+}

@@ -20,6 +20,7 @@
   <script defer src="chess/online-arena.js"></script>
   <script defer src="chess/online-players.js"></script>
   <script defer src="chess/chess-ui.js"></script>
+  <script defer src="freefall-web.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -48,6 +49,7 @@
     <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5m-4-4a7 7 0 0 1 11.6-3L20 10M4 14l3.4 4A7 7 0 0 0 19 15"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-chess" viewBox="0 0 24 24"><path d="M8 20h8M9 17h6l-1-5 3-3-2-4-2.5 1.5L10 5 8 8l2 2-1 7Z"/><circle cx="13.5" cy="8.5" r=".6"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></symbol>
   </svg>
 
   <header class="topbar">
@@ -57,6 +59,8 @@
         <a id="workspace-tab" href="#workspace" aria-current="page"><svg><use href="#i-edit"/></svg><span>Workspace</span></a>
         <a id="samples-tab" href="#samples"><svg><use href="#i-samples"/></svg><span>My handwriting</span></a>
         <a id="chess-tab" href="#chess" class="chess-tab-link"><svg><use href="#i-chess"/></svg><span>Chess Lab</span></a>
+        <a id="freefall-tab" href="#freefall" class="freefall-tab-link"><svg><use href="#i-mic"/></svg><span>Freefall</span></a>
+        <a id="assist-tab" href="#assist" class="assist-tab-link"><svg><use href="#i-chess"/></svg><span>Board Assist</span></a>
       </nav>
       <div class="header-actions">
         <button type="button" class="button secondary sync-button" id="device-sync" title="Device sync" aria-label="Device sync"><svg><use href="#i-sync"/></svg><span>Sync</span></button>
@@ -93,8 +97,10 @@
             </div>
             <a class="train-link" href="#samples"><span id="train-label">Train my handwriting</span><svg><use href="#i-arrow"/></svg></a>
             <div class="controls-divider"></div>
-            <div class="slider"><label for="size">Text size</label><output id="size-output" for="size"></output><input type="range" id="size" min="16" max="58" step="1"></div>
-            <div class="slider"><label for="spacing">Line spacing</label><output id="spacing-output" for="spacing"></output><input type="range" id="spacing" min="1.2" max="2.4" step="0.05"></div>
+            <div class="slider"><label for="size">Text size</label><output id="size-output" for="size"></output><input type="range" id="size" min="11" max="42" step="1"></div>
+            <div class="slider"><label for="spacing">Line spacing</label><output id="spacing-output" for="spacing"></output><input type="range" id="spacing" min="1.35" max="3.0" step="0.05"></div>
+            <div class="slider"><label for="letter-spacing">Letter spacing</label><output id="letter-spacing-output" for="letter-spacing"></output><input type="range" id="letter-spacing" min="0.04" max="0.65" step="0.02"></div>
+            <div class="slider"><label for="word-spacing">Word spacing</label><output id="word-spacing-output" for="word-spacing"></output><input type="range" id="word-spacing" min="0.28" max="1.40" step="0.04"></div>
             <div class="slider variation-slider"><label for="variation">Natural variation</label><output id="variation-output" for="variation"></output><input type="range" id="variation" min="0" max="100" step="5"></div>
             <div class="ink-row"><span>Ink color</span><div class="ink-options" aria-label="Ink color" id="ink-options">
               <button type="button" data-color="#263d72" style="--ink:#263d72" aria-label="Blue ink"></button>
@@ -206,6 +212,22 @@
     </section>
 
     <section id="chess" aria-label="Chess Training Lab" hidden></section>
+
+    <section id="freefall" aria-label="Freefall Voice and Chess Agent" hidden></section>
+
+    <section id="assist" class="assist-view" aria-label="Universal Board Assist" hidden>
+      <div class="assist-toolbar">
+        <div>
+          <strong>Universal Board Assist</strong>
+          <span>Aurelia Self Engine &middot; Freefall Voice+Screen &middot; Android APK &amp; GitHub Cloud</span>
+        </div>
+        <div class="assist-actions">
+          <a href="assist/downloads/UniversalBoardAssist.apk" download class="button secondary">Download APK</a>
+          <a href="assist/index.html" target="_blank" rel="noopener" class="button primary">Open Fullscreen</a>
+        </div>
+      </div>
+      <iframe id="assist-frame" class="assist-frame" title="Universal Board Assist" data-src="assist/index.html" loading="lazy"></iframe>
+    </section>
   </main>
   <dialog id="sync-dialog" aria-labelledby="sync-title">
     <div class="sync-dialog-header">

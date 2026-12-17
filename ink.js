@@ -64,7 +64,7 @@ const Ink = (() => {
       const points = smoothStroke(stroke);
       if (points.length === 1) {
         const [x, y, pressure = .5] = points[0];
-        dot(x, y, 1.65 + 1.1 * pressure);
+        dot(x, y, 1.3 + .85 * pressure);
         continue;
       }
       let pressure = points[0][2] ?? .5;
@@ -79,9 +79,9 @@ const Ink = (() => {
         const length = Math.hypot(dx, dy);
         if (length > .001) normal = [dy / length, -dx / length];
         pressure = pressure * .57 + force * .43;
-        const taper = .76 + .24 * Math.min(1, index / 4, (points.length - 1 - index) / 5);
-        const direction = length ? .91 + .18 * Math.abs(dy / length) : 1;
-        radius = (1.55 + 1.85 * pressure) * taper * direction;
+        const taper = .78 + .22 * Math.min(1, index / 4, (points.length - 1 - index) / 5);
+        const direction = length ? .92 + .16 * Math.abs(dy / length) : 1;
+        radius = (1.18 + 1.42 * pressure) * taper * direction;
         const offsetX = radius * normal[0];
         const offsetY = radius * normal[1];
         if (index === 0) {
@@ -117,11 +117,14 @@ const Ink = (() => {
   function layout(draft, options, samples) {
     const format = formats[options.format];
     const size = options.size;
-    const margin = 87;
-    const firstBaseline = Math.max(121, 74 + size);
+    const letterSpacing = Number.isFinite(options.letterSpacing) ? options.letterSpacing : .24;
+    const wordSpacing = Number.isFinite(options.wordSpacing) ? options.wordSpacing : .68;
+    const personalScale = 148;
+    const margin = 78;
+    const firstBaseline = Math.max(106, 66 + size);
     const lineHeight = size * options.spacing;
     const maxWidth = format.width - margin * 2;
-    const maxLines = Math.max(1, Math.floor((format.height - 70 - size * .37 - firstBaseline) / lineHeight) + 1);
+    const maxLines = Math.max(1, Math.floor((format.height - 68 - size * .37 - firstBaseline) / lineHeight) + 1);
     const pages = [[]];
     const variants = options.style === 'personal' ? samples : {};
     const usedVariants = new Map();
@@ -146,7 +149,7 @@ const Ink = (() => {
     }
 
     function createGlyph(char) {
-      if (isWhitespace(char)) return { char, advance: size * .31, offset: 0, tilt: 0, scale: 1 };
+      if (isWhitespace(char)) return { char, advance: size * wordSpacing, offset: 0, tilt: 0, scale: 1 };
       const choices = Object.hasOwn(variants, char) ? variants[char] : [];
       let sample;
       let left = 0;
@@ -167,21 +170,21 @@ const Ink = (() => {
         if (!sampleBounds.has(sample)) sampleBounds.set(sample, bounds(sample));
         const shape = sampleBounds.get(sample);
         left = shape.left;
-        advance = Math.max(size * .20, (shape.right - shape.left) * size / 120 + size * .16);
+        advance = Math.max(size * .24, (shape.right - shape.left) * size / personalScale + size * (.10 + letterSpacing));
       } else {
         if (options.style === 'personal') missing.add(char);
         if (!fallbackWidths.has(char)) {
           const metrics = measure.measureText(char);
-          const advance = Math.max(metrics.width, metrics.actualBoundingBoxRight || 0);
-          fallbackWidths.set(char, Math.max(advance, size * .14) + size * .024);
+          const rawAdvance = Math.max(metrics.width, metrics.actualBoundingBoxRight || 0);
+          fallbackWidths.set(char, Math.max(rawAdvance, size * .16) + size * (letterSpacing * .80));
         }
         advance = fallbackWidths.get(char);
       }
-      const scale = 1 + (random() - .5) * .11 * variation;
+      const scale = 1 + (random() - .5) * .09 * variation;
       return {
         char, sample, left, scale, advance: advance * scale,
-        tilt: (wordSlant + (random() - .5) * .080) * variation,
-        offset: (wordLift + (random() - .5) * .072) * size * variation
+        tilt: (wordSlant + (random() - .5) * .065) * variation,
+        offset: (wordLift + (random() - .5) * .06) * size * variation
       };
     }
 
@@ -203,11 +206,11 @@ const Ink = (() => {
         if (isWhitespace(char) && char !== '\u00a0' && char !== '\u202f') {
           if (word.length) placeWord(word);
           word = [];
-          gap += size * (char === '\t' ? 1.24 : .31) * (1 + (random() - .5) * .19 * variation);
+          gap += size * (char === '\t' ? wordSpacing * 2.6 : wordSpacing) * (1 + (random() - .5) * .16 * variation);
         } else {
           if (!word.length) {
-            wordSlant = (random() - .5) * .07;
-            wordLift = (random() - .5) * .065;
+            wordSlant = (random() - .5) * .055;
+            wordLift = (random() - .5) * .055;
           }
           word.push(createGlyph(char));
         }
@@ -234,7 +237,7 @@ const Ink = (() => {
     let baselineStep = lineHeight;
     if (options.paper === 'ruled' || options.paper === 'grid') {
       const grid = options.paper === 'grid';
-      const subdivisions = grid ? Math.max(1, Math.round(lineHeight / 26)) : 1;
+      const subdivisions = grid ? Math.max(1, Math.round(lineHeight / 20)) : 1;
       const pitch = Math.max(1, Math.round(lineHeight * scaleY / subdivisions));
       const top = Math.round((firstBaseline + ruleOffset) * scaleY);
       const thickness = Math.max(1, Math.round(.8 * scaleY));
@@ -263,8 +266,8 @@ const Ink = (() => {
         ctx.rotate(glyph.tilt);
         ctx.scale(glyph.scale, glyph.scale);
         if (glyph.sample) {
-          const factor = size / 120;
-          ctx.translate(size * .065, 0);
+          const factor = size / 148;
+          ctx.translate(size * .07, 0);
           ctx.scale(factor, factor);
           ctx.translate(-glyph.left, -pad.baseline);
           if (!samplePaths.has(glyph.sample)) samplePaths.set(glyph.sample, inkShape(glyph.sample));

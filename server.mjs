@@ -20,7 +20,9 @@ const MIME = {
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
-  '.txt': 'text/plain; charset=utf-8'
+  '.txt': 'text/plain; charset=utf-8',
+  '.apk': 'application/vnd.android.package-archive',
+  '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
 const syncRooms = new Map();

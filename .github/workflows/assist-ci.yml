@@ -1,0 +1,27 @@
+name: Board Assist CI
+
+on:
+  push:
+    paths:
+      - "assist/**"
+      - "assist-cloud/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python deps
+        run: pip install --no-cache-dir chess
+      - name: Test JS Aurelia engine
+        run: node assist-cloud/test_engine.cjs
+      - name: Test GitHub cloud trainer and match runner
+        run: python assist-cloud/test_cloud.py
