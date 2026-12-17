@@ -2,33 +2,70 @@ name: Deploy Inkwork to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+  workflow_run:
+    workflows: [Continuous 24/7 Chess Brain Training]
+    types: [completed]
+    branches: [main]
 
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
+  build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Checkout the latest main branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up Pages
+        uses: actions/configure-pages@v6
+      - name: Prepare the browser app
+        run: |
+          mkdir public
+          cp index.html styles.css ink.js sync.js app.js qrcode.js sql-asm.js Kalam-Regular.woff2 Kalam-LICENSE.txt QRCODE-LICENSE.txt SQLJS-LICENSE.txt .nojekyll public/
+          cp -R chess public/chess
+      - name: Upload the website
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+          name: github-pages
+
   deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: "."
+      - name: Wait for the website artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 12); do
+            artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "github-pages" and (.expired | not)) | .id')
+            if [ -n "$artifact" ]; then exit 0; fi
+            sleep 5
+          done
+          echo "Pages artifact did not become available" >&2
+          exit 1
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages
