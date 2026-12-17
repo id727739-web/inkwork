@@ -1,9 +1,18 @@
-name: Continuous 24/7 Chess Brain Training
+name: Continuous Chess Brain Training
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/train.yml"
+      - "chess/train-offline.mjs"
+
+concurrency:
+  group: chess-brain-checkpoint
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -11,25 +20,32 @@ permissions:
 jobs:
   train:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node.js
+      - name: Check out trainer
+        uses: actions/checkout@v7
+        with:
+          path: app
+          persist-credentials: false
+      - name: Check out latest checkpoint
+        uses: actions/checkout@v7
+        with:
+          ref: chess-training
+          path: state
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Train Pro Chess Brain
+      - name: Train hosted brain
         env:
-          TRAIN_GAMES: "300"
-        run: node chess/train-offline.mjs
-      - name: Commit updated pretrained brain
+          TRAIN_GAMES: "60"
+          TRAIN_CHECKPOINT: ${{ github.workspace }}/state/chess/pretrained-brain.json
+        run: node app/chess/train-offline.mjs
+      - name: Publish checkpoint
+        working-directory: state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add chess/pretrained-brain.json
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "Train chess brain (+300 pro games)"
-            git push
-          fi
+          git add chess/pretrained-brain.json chess/brain-status.json
+          git commit -m "Update hosted chess brain checkpoint"
+          git push origin HEAD:chess-training

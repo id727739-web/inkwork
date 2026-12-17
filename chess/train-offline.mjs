@@ -4,8 +4,12 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-const OUT_FILE = path.join(ROOT, 'chess', 'pretrained-brain.json');
+const checkpoint = process.env.TRAIN_CHECKPOINT;
+const OUT_FILE = checkpoint ? path.resolve(checkpoint) : path.join(ROOT, 'chess', 'pretrained-brain.json');
 const GAMES_PER_RUN = Number(process.env.TRAIN_GAMES || 250);
+if (!Number.isSafeInteger(GAMES_PER_RUN) || GAMES_PER_RUN < 1 || GAMES_PER_RUN > 300) {
+  throw new Error('TRAIN_GAMES must be between 1 and 300.');
+}
 
 const ctx = { window: {}, self: {}, console };
 ctx.window = ctx;
@@ -20,7 +24,12 @@ for (const rel of ['chess/chess.js', 'chess/bots.js', 'chess/brain.js']) {
 let existing = null;
 try {
   existing = JSON.parse(await fs.readFile(OUT_FILE, 'utf8'));
-} catch {}
+} catch (error) {
+  if (checkpoint || error.code !== 'ENOENT') throw error;
+}
+if (checkpoint && (!Number.isSafeInteger(existing?.gamesTrained) || !Array.isArray(existing.w1))) {
+  throw new Error('Hosted checkpoint is invalid.');
+}
 
 const brain = new ctx.ChessBrain(existing);
 const allBots = ctx.ChessBots.BOTS;
@@ -76,7 +85,17 @@ for (let gIdx = 0; gIdx < GAMES_PER_RUN; gIdx++) {
 }
 
 const out = brain.toJSON();
+const gamesAdded = out.gamesTrained - startGames;
+if (gamesAdded <= 0 || gamesAdded > GAMES_PER_RUN || out.pliesLearned <= (existing?.pliesLearned || 0)) {
+  throw new Error('Training produced no valid progress.');
+}
 await fs.writeFile(OUT_FILE, JSON.stringify(out));
+if (checkpoint) {
+  const { gamesTrained, pliesLearned, generation, elo, lossEma, exportedAt } = out;
+  const stats = { gamesTrained, pliesLearned, generation, elo, lossEma, exportedAt,
+    bookNodes: Object.keys(out.openingBook).length, gamesAdded };
+  await fs.writeFile(path.join(path.dirname(OUT_FILE), 'brain-status.json'), JSON.stringify(stats));
+}
 console.log(
   `Trained +${brain.gamesTrained - startGames} games (total ${brain.gamesTrained}, Gen ${brain.generation}, Elo ${Math.round(brain.elo)}, book ${Object.keys(brain.openingBook).length}) in ${((Date.now() - t0) / 1000).toFixed(1)}s`
 );

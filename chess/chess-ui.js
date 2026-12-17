@@ -116,6 +116,7 @@
       this.playerSession = options.playerSession;
       this.playerSignIn = options.playerSignIn;
       this.trainer = new global.ChessTrainer.ArenaTrainer();
+      this.hostedProgress = this.trainer.cachedHostedProgress();
       this.vision = global.ChessVisionAI ? new global.ChessVisionAI() : null;
       this.sfx = new global.ChessFeatures.SoundFX();
       this.profiles = new global.ChessFeatures.ProfileManager();
@@ -211,7 +212,7 @@
         },
         onMatch: playing => {
           this.playerMatchLive = playing;
-          this.trainer.setSuspended(this.root.hidden || document.hidden || playing);
+          this._syncLocalTraining();
         }
       });
       this._bindEvents();
@@ -235,9 +236,39 @@
       if (!this.online) return;
       this.online.setActive(!this.root.hidden && this.subtab === 'online');
       this.players?.setVisible(!this.root.hidden, this.subtab === 'players');
-      this.trainer.lowPriority = !['arena', 'brain'].includes(this.subtab);
-      this.trainer.setSuspended(this.root.hidden || document.hidden || this.playerMatchLive);
+      this._syncLocalTraining();
+      this._watchHostedTraining();
       this._refreshStats();
+    }
+
+    _syncLocalTraining() {
+      this.trainer.setSuspended(this.root.hidden || document.hidden || this.subtab !== 'arena' || this.playerMatchLive);
+    }
+
+    _watchHostedTraining() {
+      const active = !this.root.hidden && !document.hidden && this.subtab === 'online';
+      if (!active) {
+        clearTimeout(this.hostedTimer);
+        this.hostedTimer = null;
+        return;
+      }
+      if (this.hostedTimer || this.hostedFetching) return;
+      this.hostedFetching = true;
+      this.trainer.refreshHostedProgress(this.hostedProgress).then(progress => {
+        this.hostedProgress = progress;
+        this.hostedError = false;
+      }).catch(() => {
+        this.hostedError = true;
+      }).finally(() => {
+        this.hostedFetching = false;
+        this._refreshStats();
+        if (!this.root.hidden && !document.hidden && this.subtab === 'online') {
+          this.hostedTimer = setTimeout(() => {
+            this.hostedTimer = null;
+            this._watchHostedTraining();
+          }, 60000);
+        }
+      });
     }
 
     hide() { this.show(); }
@@ -1960,7 +1991,26 @@
       this._lastStatsAt = Date.now();
       const b = this.trainer.brain;
       const q = id => this.root.querySelector('#' + id);
-      q('cs-games').textContent = b.gamesTrained.toLocaleString();
+      const hosted = this.subtab === 'online';
+      const progress = this.hostedProgress;
+      q('cs-games').textContent = hosted ? progress?.gamesTrained.toLocaleString() ?? '—' : b.gamesTrained.toLocaleString();
+      if (hosted) {
+        q('sb-games').textContent = b.gamesTrained.toLocaleString();
+        q('sb-elo').textContent = String(Math.round(b.elo));
+        q('cs-gps').textContent = progress ? '+' + progress.gamesAdded.toLocaleString() + ' last batch' : 'Server training';
+        q('cs-plies').textContent = progress?.pliesLearned.toLocaleString() ?? '—';
+        q('cs-mps').textContent = progress ? 'Across all devices' : 'Waiting for checkpoint';
+        q('cs-elo').textContent = progress ? String(Math.round(progress.elo)) : '—';
+        q('cs-gen').textContent = progress ? 'Gen ' + progress.generation : '—';
+        q('cs-loss').textContent = progress?.lossEma.toFixed(3) ?? '—';
+        q('cs-book').textContent = progress ? progress.bookNodes.toLocaleString() + ' book nodes' : '—';
+        q('cs-sf').textContent = 'Hosted self-play';
+        const updated = progress ? new Date(progress.exportedAt) : null;
+        const stamp = updated?.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+        q('cs-sf-sub').textContent = !updated ? (this.hostedError ? 'Checkpoint unavailable' : 'Loading checkpoint…') :
+          this.hostedError ? 'Last saved · ' + stamp : 'Updated · ' + stamp;
+        return;
+      }
       q('sb-games').textContent = b.gamesTrained.toLocaleString();
       q('cs-gps').textContent = this.trainer.gamesPerSec.toFixed(1) + ' games/s';
       q('cs-plies').textContent = b.pliesLearned.toLocaleString();

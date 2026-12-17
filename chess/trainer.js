@@ -5,6 +5,15 @@
   const STORE_NAME = 'brain';
   const BRAIN_KEY = 'primary-v1';
   const TRAINING_PREF = 'inkwork.chess.training-enabled';
+  const HOSTED_BRAIN = 'https://raw.githubusercontent.com/id727739-web/inkwork/chess-training/chess/';
+  const HOSTED_STATUS = 'inkwork.chess.hosted-progress.v1';
+
+  function validHostedProgress(progress) {
+    return progress && ['gamesTrained', 'pliesLearned', 'generation', 'bookNodes', 'gamesAdded'].every(
+      key => Number.isSafeInteger(progress[key]) && progress[key] >= 0
+    ) && Number.isFinite(progress.elo) && Number.isFinite(progress.lossEma) &&
+      Number.isFinite(Date.parse(progress.exportedAt));
+  }
 
   const OPENING_LABELS = [
     { prefix: 'e4 e5 Nf3 Nc6 Bb5', name: 'Ruy Lopez' },
@@ -170,13 +179,42 @@
       for (const fn of this._listeners) fn(dirtyIds);
     }
 
+    cachedHostedProgress() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(HOSTED_STATUS));
+        if (validHostedProgress(saved)) return saved;
+      } catch {}
+      return null;
+    }
+
+    async refreshHostedProgress(previous) {
+      const response = await fetch(HOSTED_BRAIN + 'brain-status.json', {
+        cache: 'no-cache', signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok) throw new Error('Hosted training status unavailable.');
+      const progress = await response.json();
+      if (!validHostedProgress(progress)) throw new Error('Invalid hosted training status.');
+      if (previous && (progress.gamesTrained < previous.gamesTrained || progress.pliesLearned < previous.pliesLearned ||
+          Date.parse(progress.exportedAt) < Date.parse(previous.exportedAt))) return previous;
+      try { localStorage.setItem(HOSTED_STATUS, JSON.stringify(progress)); } catch {}
+      return progress;
+    }
+
     async init() {
       let saved = await this.loadFromStorage();
-      if (!saved && global.location && global.location.protocol !== 'file:') {
-        try {
-          const res = await fetch('chess/pretrained-brain.json', { cache: 'no-store' });
-          if (res.ok) saved = await res.json();
-        } catch {}
+      if (!saved && global.location) {
+        const sources = [HOSTED_BRAIN + 'pretrained-brain.json'];
+        if (global.location.protocol !== 'file:') sources.push('chess/pretrained-brain.json');
+        for (const source of sources) {
+          try {
+            const response = await fetch(source, { signal: AbortSignal.timeout(5000) });
+            if (!response.ok) continue;
+            const candidate = await response.json();
+            if (!Array.isArray(candidate?.w1) || !Number.isSafeInteger(candidate.gamesTrained)) continue;
+            saved = candidate;
+            break;
+          } catch {}
+        }
       }
       if (saved) this.brain.loadJSON(saved);
       if (this.stockfish.supported) this.stockfish.init();
@@ -275,6 +313,10 @@
         this._timer = null;
         this._recentFinished.length = this._recentMoves.length = 0;
         this.gamesPerSec = this.movesPerSec = 0;
+        if (this._saveCounter) {
+          this._saveCounter = 0;
+          this.saveToStorage();
+        }
       } else if (this.running && !this._timer) {
         this._schedule();
       }
