@@ -1,45 +1,149 @@
-import http from 'node:http';
+// The build prepends the app's static assets to this Worker.
+const PROFILE_PATH = '/api/handwriting';
+const ACCOUNT_PATH = '/api/account';
+const MAX_BODY_BYTES = 1_850_000;
+const MAX_PROFILES = 128;
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '86400',
+  'Cache-Control': 'no-store'
+};
 
-const syncRooms = new Map();
-
-function decodeAsset([type, content, isBinary]) {
-  return { type, body: isBinary ? Buffer.from(content, 'base64') : content };
+function json(body, status = 200) {
+  return Response.json(body, { status, headers: cors });
 }
 
-const port = Number(process.env.PORT || 8787);
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const path = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+async function readEnvelope(request) {
+  if (!request.body || Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let length = 0;
+  let text = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  try {
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    return null;
+  }
+}
 
-  if (url.pathname === '/api/chess-sync') {
-    const room = (url.searchParams.get('room') || 'ink-local').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'ink-local';
-    if (req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(syncRooms.get(room) || { room, updatedAt: 0 }));
-      return;
-    }
-    if (req.method === 'PUT') {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      syncRooms.set(room, { ...body, room, updatedAt: Number(body.updatedAt) || Date.now() });
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: true, room }));
-      return;
-    }
+function validEnvelope(envelope) {
+  return envelope?.version === 1 && typeof envelope.gzip === 'boolean' &&
+    typeof envelope.iv === 'string' && /^[A-Za-z0-9_-]{16}$/u.test(envelope.iv) &&
+    typeof envelope.data === 'string' && /^[A-Za-z0-9_-]+$/u.test(envelope.data) && envelope.data.length >= 24;
+}
+
+async function hashBearer(request) {
+  const auth = request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/u);
+  if (!auth) return null;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(auth[1]));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function randomSalt() {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+async function account(request, env) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (!['GET', 'PUT', 'POST'].includes(request.method)) return json({ error: 'method' }, 405);
+  const name = new URL(request.url).searchParams.get('username');
+  if (!name || !/^[a-z0-9][a-z0-9_-]{2,31}$/u.test(name)) return json({ error: 'invalid_username' }, 400);
+  const db = env.DB;
+  if (request.method === 'GET') {
+    const salt = await db.prepare('SELECT salt FROM inkwork_accounts WHERE username = ?').bind(name).first('salt');
+    return json({ salt: salt || randomSalt() });
+  }
+  const verifier = await hashBearer(request);
+  if (!verifier) return json({ error: 'authorization' }, 401);
+  if (request.method === 'POST') {
+    const wrapped = await db.prepare('SELECT wrapped_key FROM inkwork_accounts WHERE username = ? AND verifier = ?')
+      .bind(name, verifier).first('wrapped_key');
+    return wrapped ? json({ wrapped: JSON.parse(wrapped) }) : json({ error: 'authorization' }, 401);
+  }
+  const body = await readEnvelope(request);
+  if (!body || typeof body.salt !== 'string' || !/^[A-Za-z0-9_-]{22}$/u.test(body.salt) ||
+      !validEnvelope(body.wrapped) || body.wrapped.data.length > 200) return json({ error: 'invalid_account' }, 400);
+  const result = await db.prepare(`INSERT INTO inkwork_accounts (username, salt, verifier, wrapped_key)
+    SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM inkwork_accounts) < ?
+    ON CONFLICT(username) DO NOTHING`).bind(name, body.salt, verifier, JSON.stringify(body.wrapped), MAX_PROFILES).run();
+  if (result.meta.changes) return json({ username: name }, 201);
+  const exists = await db.prepare('SELECT 1 FROM inkwork_accounts WHERE username = ?').bind(name).first();
+  return exists ? json({ error: 'name_taken' }, 409) : json({ error: 'capacity' }, 503);
+}
+
+async function syncProfile(request, env) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (!['GET', 'PUT'].includes(request.method)) return json({ error: 'method' }, 405);
+  const key = await hashBearer(request);
+  if (!key) return json({ error: 'authorization' }, 401);
+  const db = env.DB;
+
+  if (request.method === 'GET') {
+    const since = new URL(request.url).searchParams.get('since');
+    const version = await db.prepare('SELECT revision FROM handwriting_profiles WHERE profile_key = ?').bind(key).first('revision');
+    if (!version) return json({ revision: 0 });
+    if (String(version) === since) return json({ revision: version });
+    const profile = await db.prepare('SELECT revision, envelope FROM handwriting_profiles WHERE profile_key = ?').bind(key).first();
+    return json({ revision: profile.revision, envelope: JSON.parse(profile.envelope) });
   }
 
-  if (Object.hasOwn(assets, path)) {
-    const { type, body } = decodeAsset(assets[path]);
-    res.writeHead(200, { 'Content-Type': type });
-    res.end(body);
-    return;
+  const body = await readEnvelope(request);
+  const { revision, envelope } = body || {};
+  const valid = Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER &&
+    validEnvelope(envelope);
+  if (!valid) return json({ error: 'invalid_profile' }, 400);
+  const encrypted = JSON.stringify({ version: 1, gzip: envelope.gzip, iv: envelope.iv, data: envelope.data });
+  let result;
+  if (revision === 0) {
+    result = await db.prepare(`INSERT INTO handwriting_profiles (profile_key, revision, envelope)
+      SELECT ?, 1, ? WHERE (SELECT COUNT(*) FROM handwriting_profiles) < ?
+      ON CONFLICT(profile_key) DO NOTHING`).bind(key, encrypted, MAX_PROFILES).run();
+    if (!result.meta.changes) {
+      const exists = await db.prepare('SELECT 1 FROM handwriting_profiles WHERE profile_key = ?').bind(key).first();
+      if (!exists) return json({ error: 'capacity' }, 503);
+    }
+  } else {
+    result = await db.prepare(`UPDATE handwriting_profiles SET envelope = ?, revision = revision + 1
+      WHERE profile_key = ? AND revision = ?`).bind(encrypted, key, revision).run();
   }
+  if (!result.meta.changes) return json({ error: 'conflict' }, 409);
+  return json({ revision: revision + 1 });
+}
 
-  res.writeHead(404);
-  res.end('Not found');
-});
-
-server.listen(port, '0.0.0.0', () => {
-  console.log(`Inkwork bundle server listening on http://0.0.0.0:${port}/#chess`);
-});
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path === PROFILE_PATH || path === ACCOUNT_PATH) {
+      try {
+        return await (path === PROFILE_PATH ? syncProfile(request, env) : account(request, env));
+      } catch {
+        return json({ error: 'unavailable' }, 503);
+      }
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
+    const file = path === '/' ? 'index.html' : path.slice(1);
+    if (!Object.hasOwn(assets, file)) return new Response('Not found', { status: 404 });
+    const [contentType, content, binary] = assets[file];
+    return new Response(request.method === 'HEAD' ? null : binary ? Uint8Array.from(atob(content), char => char.charCodeAt(0)) : content, {
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': 'no-cache',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff'
+      }
+    });
+  }
+};
