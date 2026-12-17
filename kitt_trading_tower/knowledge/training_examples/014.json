@@ -1,0 +1,1 @@
+{"id":14,"name":"Calculate MACD","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"macd","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"macd":-0.1308231188387765,"signal":0.015047863257605966}}

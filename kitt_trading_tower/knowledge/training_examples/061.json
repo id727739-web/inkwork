@@ -1,0 +1,1 @@
+{"id":61,"name":"Position exposure calculation","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"weight","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"position_usd":1.0230755500785131,"weight":0.11338434931641585}}

@@ -1,0 +1,1 @@
+{"id":48,"name":"Analyze interest-rate announcements","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"matches","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"matches":["https://www.ecb.europa.eu/example"]}}

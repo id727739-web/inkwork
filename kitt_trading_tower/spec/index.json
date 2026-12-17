@@ -1,0 +1,38 @@
+{
+  "MASTER_PROMPT": {
+    "node": 41,
+    "id": "9d19d767-df0b-4617-bac0-8cde578dc5bb",
+    "length": 16891,
+    "sha256": "a1117c7539b53cd3c89b122dc2b278faf67629a9a9ae99958a3c3fd59d1224be"
+  },
+  "ADDON_001": {
+    "node": 64,
+    "id": "dbcf80fa-bc54-4fe0-98f0-f1697e99078f",
+    "length": 27881,
+    "sha256": "d775a14f303521aa0f3ee34a5ff803ca4d589a327d260f81a95d68cdfa56bf7d"
+  },
+  "ADDON_002": {
+    "node": 78,
+    "id": "a176e103-d755-4725-b557-1d1c535234a2",
+    "length": 36082,
+    "sha256": "e07bba5dea1be84f6b491cd0b7ed46968155dcc7fbb98ab4660d2be79cb92e80"
+  },
+  "ADDON_003": {
+    "node": 85,
+    "id": "b942a6df-794a-4b47-91de-0dd1a66c5628",
+    "length": 19737,
+    "sha256": "fa1d5488dd1788ca3345d3de33de253949b991dfa59ebfed451abfb796ab3185"
+  },
+  "ADDON_004": {
+    "node": 90,
+    "id": "2287225f-8060-48e6-a977-6cc1b7ed5c87",
+    "length": 25425,
+    "sha256": "084abeb8bda34d7c2c3e20c54817f028eddc4e7fbe1d8607dd86d47974404dc3"
+  },
+  "spec/HANDOFF": {
+    "node": 104,
+    "id": "99c98040-d785-4fd2-b3e0-b6847d907c58",
+    "length": 1115,
+    "sha256": "53c127dd720289e8ca13fc1274e80ae05689af9fb77f754bff95a7a82fdc3d4d"
+  }
+}

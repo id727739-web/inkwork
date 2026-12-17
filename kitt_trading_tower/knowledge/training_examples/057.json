@@ -1,0 +1,1 @@
+{"id":57,"name":"Feature importance analysis","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"1d","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"1d":0.06731665345426432,"5d":0.048163359267527704,"20d":0.006104138784076618,"60d":0.0285527809230686,"vol20":0.00588738499137894}}

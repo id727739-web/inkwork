@@ -1,0 +1,1 @@
+{"id":96,"name":"Generate a performance report","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"fills","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"fills":[]}}

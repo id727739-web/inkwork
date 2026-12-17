@@ -1,0 +1,1 @@
+{"id":63,"name":"Daily loss monitoring","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"session_loss","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"session_loss":0.0}}

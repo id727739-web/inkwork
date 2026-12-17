@@ -1,0 +1,1 @@
+{"id":27,"name":"Relative momentum ranking","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"rank","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"rank":2,"momentum":-0.009232907480571706}}

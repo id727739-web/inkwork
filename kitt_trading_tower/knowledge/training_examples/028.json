@@ -1,0 +1,1 @@
+{"id":28,"name":"Volatility-adjusted trend signals","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"normalized","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"normalized":-24.324934924326847}}

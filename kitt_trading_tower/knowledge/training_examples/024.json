@@ -1,0 +1,1 @@
+{"id":24,"name":"Short-term momentum","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"momentum5","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"momentum5":-0.004713719494801039}}

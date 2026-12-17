@@ -1,0 +1,1 @@
+{"id":13,"name":"Calculate RSI","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"simple_rsi14","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"simple_rsi14":0.0}}

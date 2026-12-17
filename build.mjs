@@ -28,6 +28,8 @@ const files = {
   'chess/online-arena.js': 'text/javascript; charset=utf-8',
   'chess/online-players.js': 'text/javascript; charset=utf-8',
   'freefall-web.js': 'text/javascript; charset=utf-8',
+  'trading-tower.css': 'text/css; charset=utf-8',
+  'trading-tower.js': 'text/javascript; charset=utf-8',
   'chess/pretrained-brain.json': 'application/json; charset=utf-8',
   'chess/stockfish.js': 'text/javascript; charset=utf-8',
   'chess/stockfish.wasm': 'application/wasm',

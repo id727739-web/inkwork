@@ -1,0 +1,1 @@
+{"id":35,"name":"Range-bound market detection","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"range_bound","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"range_bound":true}}

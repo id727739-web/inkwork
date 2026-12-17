@@ -1,0 +1,1 @@
+{"id":11,"name":"Calculate simple moving averages","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"sma20","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"sma20":103.11825417160807}}

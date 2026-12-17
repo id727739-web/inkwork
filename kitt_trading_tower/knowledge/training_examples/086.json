@@ -1,0 +1,1 @@
+{"id":86,"name":"Analyze asset allocation","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"cash_weight","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"weights":[0.2,0.3],"cash_weight":0.5}}

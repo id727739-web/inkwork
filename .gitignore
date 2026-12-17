@@ -9,9 +9,15 @@ android_app/build/
 android_app/app/build/
 android_app/local.properties
 android_app/*.jks
+kitt_trading_tower/runtime/
+kitt_trading_tower/backups/
+kitt_trading_tower/.env*
+!kitt_trading_tower/.env.example
 __pycache__/
 .pytest_cache/
 *.pyc
+*.db*
+*.sqlite*
 node_modules/
 .sync-rooms.json
 *.log

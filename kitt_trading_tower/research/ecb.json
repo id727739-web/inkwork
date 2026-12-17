@@ -1,0 +1,11 @@
+{
+  "source": "European Central Bank",
+  "url": "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml",
+  "raw_sha256": "4be98e377c5f987c05e3ff27fd3c5aeb10a26ae5c4b793b06400ac6cbda3b98c",
+  "csv_sha256": "432a56ab918561c294a4a87429f42f373558f436c26ac2630cb083f5dbb8980a",
+  "date": "2026-12-14",
+  "rows": 3060,
+  "first": "2015-01-02",
+  "last": "2026-12-14",
+  "scope": "USD and GBP per EUR, JPY per USD derived. Information only."
+}

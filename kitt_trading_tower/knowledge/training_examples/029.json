@@ -1,0 +1,1 @@
+{"id":29,"name":"Trend exhaustion detection","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"exhaustion","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"exhaustion":false}}

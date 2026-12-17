@@ -1,0 +1,1 @@
+{"id":97,"name":"Compare prediction and actual outcome","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"accuracy","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"n":2,"accuracy":1.0,"brier":0.1,"bins":[{"n":1,"mean":0.4,"observed":0.0},{"n":1,"mean":0.8,"observed":1.0}]}}

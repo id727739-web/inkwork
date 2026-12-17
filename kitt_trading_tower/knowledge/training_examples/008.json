@@ -1,0 +1,1 @@
+{"id":8,"name":"Detect price gaps","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"gap","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"gap":-0.0028330726913819992}}

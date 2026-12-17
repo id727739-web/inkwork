@@ -1,0 +1,1 @@
+{"id":91,"name":"Retrieve verified strategy knowledge","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"verified","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"verified":[]}}

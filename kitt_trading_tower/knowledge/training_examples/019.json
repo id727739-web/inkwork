@@ -1,0 +1,1 @@
+{"id":19,"name":"Analyze relative strength","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"relative10","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"relative10":-0.011910459644041915}}

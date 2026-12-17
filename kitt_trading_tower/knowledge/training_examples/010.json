@@ -1,0 +1,1 @@
+{"id":10,"name":"Classify overall market conditions","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"regime","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"regime":"sideways"}}

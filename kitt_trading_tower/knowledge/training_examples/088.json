@@ -1,0 +1,1 @@
+{"id":88,"name":"Calculate average trade performance","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"mean","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"n":3,"mean":0.2333333333333333,"worst":-0.5,"sd":0.6128258770283412}}

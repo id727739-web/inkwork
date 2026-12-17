@@ -1,0 +1,2 @@
+& "$PSScriptRoot\CONNECT_TRADER.ps1"
+exit $LASTEXITCODE

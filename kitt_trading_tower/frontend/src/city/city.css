@@ -1,0 +1,16 @@
+.explore.cinema{position:fixed;inset:0;z-index:2000;height:100dvh;border:0;border-radius:0}
+.cinema .topHud,.cinema .bottomHud,.cinema .pad{display:none}
+.restore{position:absolute;z-index:5;top:15px;right:15px;opacity:.24}
+.restore:hover,.restore:focus-visible{opacity:1}
+.places{min-height:145px;flex:1}
+.dubaiMap{flex:none}
+.osm{position:absolute;bottom:2px;right:8px;z-index:3;font-size:10px;color:#dfe9ee;background:#071522bd;border-radius:4px;padding:1px 5px;text-decoration:none}
+.miniBottom{padding-bottom:23px}
+.bottomControls select{pointer-events:auto;font:inherit;width:min(17vw,195px);vertical-align:middle;background:#101c29de;margin-right:3px}
+.bottomControls>div:first-child{display:flex;align-items:center}
+.dubaiMap{position:relative;cursor:crosshair;background:#116074;line-height:0}
+.dubaiMap img{mix-blend-mode:screen;display:block;width:100%}
+.explore .dubaiMap button:not(.primary){background:#ffc776;box-shadow:0 0 0 1px #172739;position:absolute;border-radius:100%;padding:0;width:8px;height:8px;min-height:0;transform:translate(-50%,-50%)}
+.explore .dubaiMap button:hover{z-index:3;transform:translate(-50%,-50%) scale(1.7)}
+.options input[type=range]{width:49%;accent-color:var(--sea)}
+@media(max-width:800px){ .bottomControls>div:first-child{flex-wrap:wrap}.bottomControls select{width:132px;font-size:12px;padding:7px}.bottomHud{padding-bottom:20px}.bottomControls .perf{display:none}.osm{font-size:9px}}

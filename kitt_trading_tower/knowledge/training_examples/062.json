@@ -1,0 +1,1 @@
+{"id":62,"name":"Maximum drawdown monitoring","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"max_drawdown","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"max_drawdown":0.18181818181818177}}

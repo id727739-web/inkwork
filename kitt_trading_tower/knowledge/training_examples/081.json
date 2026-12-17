@@ -1,0 +1,1 @@
+{"id":81,"name":"Calculate realized profit or loss","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"realized","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"realized":0.7}}

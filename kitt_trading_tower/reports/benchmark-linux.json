@@ -1,0 +1,1 @@
+{"system": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.43", "tick_ms": {"p50": 0.0931, "p95": 0.1598, "p99": 0.2029, "n": 12000, "maximum": 0.3502}, "settlement_tick_ms": {"p50": 0.1835, "p95": 0.2234, "p99": 0.2926, "n": 370, "maximum": 0.3502}, "metrics": {"seconds": 1.3679, "process_core_percent": 100.0}, "max_rss_kib": 28928, "integrity": "ok", "orders": 377}

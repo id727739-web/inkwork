@@ -1,0 +1,254 @@
+[
+  {
+    "name": "Chassis_Gemini",
+    "triangles": 23872,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.19336609706577554
+  },
+  {
+    "name": "Crown_Gemini",
+    "triangles": 3400,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02943306515085901
+  },
+  {
+    "name": "Right_Gemini",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.025539273199709556
+  },
+  {
+    "name": "Left_Gemini",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02553927315733503
+  },
+  {
+    "name": "Chassis_ChatGPT",
+    "triangles": 24128,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.17598669498563949
+  },
+  {
+    "name": "Crown_ChatGPT",
+    "triangles": 8016,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02783797167343684
+  },
+  {
+    "name": "Right_ChatGPT",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02324349769118104
+  },
+  {
+    "name": "Left_ChatGPT",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02324349764363188
+  },
+  {
+    "name": "Chassis_Claude",
+    "triangles": 24384,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.18194366842354398
+  },
+  {
+    "name": "Crown_Claude",
+    "triangles": 3696,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.027969881202006126
+  },
+  {
+    "name": "Right_Claude",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02402990262351933
+  },
+  {
+    "name": "Left_Claude",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.024029902593988656
+  },
+  {
+    "name": "Chassis_DeepSeek",
+    "triangles": 24640,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.2354924199411652
+  },
+  {
+    "name": "Crown_DeepSeek",
+    "triangles": 3232,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.036594592542157835
+  },
+  {
+    "name": "Right_DeepSeek",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.0311017913962548
+  },
+  {
+    "name": "Left_DeepSeek",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.031101791346593223
+  },
+  {
+    "name": "Chassis_Grok",
+    "triangles": 24896,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.2568010793417189
+  },
+  {
+    "name": "Crown_Grok",
+    "triangles": 7336,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.038918277648724645
+  },
+  {
+    "name": "Right_Grok",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.033915542584117685
+  },
+  {
+    "name": "Left_Grok",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.03391554254714979
+  },
+  {
+    "name": "Chassis_Qwen",
+    "triangles": 25152,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.15853718442414558
+  },
+  {
+    "name": "Crown_Qwen",
+    "triangles": 5024,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02491968706444035
+  },
+  {
+    "name": "Right_Qwen",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.020937581985961976
+  },
+  {
+    "name": "Left_Qwen",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.020937581956301375
+  },
+  {
+    "name": "Chassis_Llama",
+    "triangles": 25408,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.23826800525973654
+  },
+  {
+    "name": "Crown_Llama",
+    "triangles": 3400,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.036334714100635775
+  },
+  {
+    "name": "Right_Llama",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.03146693898320209
+  },
+  {
+    "name": "Left_Llama",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.03146693892540749
+  },
+  {
+    "name": "Chassis_Mistral",
+    "triangles": 25664,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.15037122722142482
+  },
+  {
+    "name": "Crown_Mistral",
+    "triangles": 8016,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.023783897335818954
+  },
+  {
+    "name": "Right_Mistral",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.019858522571156282
+  },
+  {
+    "name": "Left_Mistral",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.019858522531513028
+  },
+  {
+    "name": "Chassis_Copilot",
+    "triangles": 25920,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.1783020386170522
+  },
+  {
+    "name": "Crown_Copilot",
+    "triangles": 3744,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.0267090347680624
+  },
+  {
+    "name": "Right_Copilot",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.02354680204722215
+  },
+  {
+    "name": "Left_Copilot",
+    "triangles": 10720,
+    "bad_edges": 0,
+    "slivers": 0,
+    "volume": 0.023546802009901946
+  }
+]

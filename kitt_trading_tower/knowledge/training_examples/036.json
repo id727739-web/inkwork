@@ -1,0 +1,1 @@
+{"id":36,"name":"Support rebound analysis","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"rebound","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"rebound":true}}

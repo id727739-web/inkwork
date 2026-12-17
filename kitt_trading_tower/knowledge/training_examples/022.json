@@ -1,0 +1,1 @@
+{"id":22,"name":"Three-moving-average trend strategy","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"slices","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"slices":2}}

@@ -1,0 +1,1 @@
+{"id":44,"name":"Classify news sentiment","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"lexical","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"lexical":[1,-1,1]}}

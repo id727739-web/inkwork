@@ -1,0 +1,1 @@
+{"id":15,"name":"Calculate Bollinger Bands","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"lower","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"lower":102.25104956973608,"middle":103.11825417160807,"upper":103.98545877348006}}

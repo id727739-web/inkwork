@@ -1,0 +1,1 @@
+{"id":1,"name":"Retrieve current asset prices","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"close","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"asset":"KITT-SIM","close":102.30755500785132,"asof":77700.0}}

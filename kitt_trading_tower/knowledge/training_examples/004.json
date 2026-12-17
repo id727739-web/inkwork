@@ -1,0 +1,1 @@
+{"id":4,"name":"Analyze bid-ask spreads","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"bps","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"spread":0.04999999999999716,"bps":4.900759617740471}}

@@ -1,0 +1,1 @@
+{"id":84,"name":"Calculate risk-adjusted returns","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"sharpe","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"sharpe":1.143556616930573}}

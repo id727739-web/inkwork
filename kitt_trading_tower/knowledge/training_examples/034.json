@@ -1,0 +1,1 @@
+{"id":34,"name":"Opening range breakout","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"breakout","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"breakout":true,"range_low":99.7}}

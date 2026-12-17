@@ -1,0 +1,1 @@
+{"id":45,"name":"Evaluate source reliability","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"source_class","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"source_class":["official domain","official domain","official domain"]}}

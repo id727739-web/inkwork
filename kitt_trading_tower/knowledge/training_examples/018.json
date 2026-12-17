@@ -1,0 +1,1 @@
+{"id":18,"name":"Calculate momentum","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"momentum10","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"momentum10":-0.009232907480571706}}

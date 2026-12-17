@@ -1,0 +1,17 @@
+*.md text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.ps1 text eol=crlf
+*.glb binary
+*.bin binary
+*.png binary
+*.glsl text eol=lf
+*.blend binary
+*.csv -text
+*.woff binary
+*.woff2 binary
+*.bundle binary
+*.sqlite binary
+*.service text eol=lf
+*.timer text eol=lf
+spec/conversation.json -text

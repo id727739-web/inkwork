@@ -1,0 +1,1 @@
+{"id":49,"name":"Detect conflicting news information","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"conflicting_tone","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"conflicting_tone":true}}

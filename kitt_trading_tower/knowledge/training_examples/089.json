@@ -1,0 +1,1 @@
+{"id":89,"name":"Analyze losing-trade characteristics","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"worst","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"n":1,"mean":-0.5,"worst":-0.5,"sd":0.0}}

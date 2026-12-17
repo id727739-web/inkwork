@@ -1,0 +1,1 @@
+{"id":65,"name":"Portfolio concentration detection","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"hhi","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"hhi":0.13,"largest":0.3}}

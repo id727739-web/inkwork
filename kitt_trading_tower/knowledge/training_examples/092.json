@@ -1,0 +1,1 @@
+{"id":92,"name":"Create a research hypothesis","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"record","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"record":"2008daa2105a4b979f9660153e1e08a9","stage":"pending"}}

@@ -1,0 +1,1 @@
+{"id":79,"name":"Retrieve simulated order status","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"orders","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"orders":[]}}

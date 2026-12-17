@@ -1,0 +1,1 @@
+{"id":98,"name":"Request advanced AI review","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"record","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"record":"c5fe4c5fc5384dfc907e6d150ede8aba","stage":"pending"}}

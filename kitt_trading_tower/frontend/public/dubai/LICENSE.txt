@@ -1,0 +1,11 @@
+Dubai map database, December 2026
+© OpenStreetMap contributors. https://www.openstreetmap.org/copyright
+The extracted and transformed database in this folder is available under the Open Database License (ODbL) 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+Geofabrik GCC States, replication 2026-12-14T21:21:21Z
+https://download.geofabrik.de/asia/gcc-states.html
+https://download.geofabrik.de/asia/gcc-states/gcc-states-261214.osm.pbf
+SHA-256 8c6777eb264f705237753d963b787e4c0bb418791e3bea065202e295e3637508
+The complete derived database is included here in machine-readable form. index.json describes the grid and sources.
+tX_Z.bin and tX_Zm.bin are gzip-compressed JSON. The smaller variant contains buildings at least 24 m high.
+All map heights and locations are for visualization only. No warranty. This license applies to the map database.

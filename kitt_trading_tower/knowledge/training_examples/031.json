@@ -1,0 +1,1 @@
+{"id":31,"name":"Mean reversion detection","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"z","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"z":-1.869683721711667,"below":true}}

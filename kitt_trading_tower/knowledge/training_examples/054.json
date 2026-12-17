@@ -1,0 +1,1 @@
+{"id":54,"name":"Monte Carlo robustness testing","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"p95_drawdown","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"trials":100,"p95_drawdown":0.04173232300373442,"p05_return":-0.024844014299051698}}

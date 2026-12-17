@@ -1,0 +1,1 @@
+{"id":56,"name":"Strategy correlation analysis","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"correlation","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"correlation":0.15125765102870825}}

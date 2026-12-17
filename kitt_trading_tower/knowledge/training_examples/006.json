@@ -1,0 +1,1 @@
+{"id":6,"name":"Identify support zones","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"low","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"low":101.8976550079158,"top":102.0060555831498}}

@@ -1,0 +1,1 @@
+{"id":66,"name":"Correlated exposure detection","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"concentrated","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"return_correlation":0.15125765102870825,"joint_weight":0.5,"concentrated":false}}

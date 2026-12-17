@@ -87,6 +87,8 @@
                 <button type="button" class="ff-chip" data-cmd="training status">📊 Brain stats</button>
                 <button type="button" class="ff-chip" data-cmd="new game">↻ New game</button>
                 <button type="button" class="ff-chip" data-cmd="play magnus">🏆 Play Magnus</button>
+                <button type="button" class="ff-chip" data-cmd="open trading tower">📈 Trading Tower</button>
+                <button type="button" class="ff-chip" data-cmd="trading status">💹 Trading status</button>
                 <button type="button" class="ff-chip" data-cmd="make writing smaller">✍ Smaller writing</button>
               </div>
 
@@ -606,6 +608,14 @@
         return this._reply('Auto-play disabled.', 'Auto-Play OFF');
       }
 
+      // 2b. Prioritize Trading Tower commands before generic chess analysis
+      if (this.deps.onStudioCommand && /\b(?:buy\s+\$?\d|sell\s+\$?\d|close\s+(?:all|position|[a-z]{1,6})|backtest|trading\s+status|auto\s*trad|analyze\s+[A-Za-z]{2,6}(?:\/usd)?\b|trading\s+tower)\b/i.test(low)) {
+        const tradeMsg = await this.deps.onStudioCommand(cmd);
+        if (tradeMsg) {
+          return this._reply(tradeMsg, tradeMsg);
+        }
+      }
+
       // 3. Chess Analysis & Moves
       if (lab && /\b(?:analyze|analyse|hint|best\s+move\?|what'?s\s+the\s+best\s+move|eval|evaluation|who\s+is\s+winning)\b/.test(low) && !low.includes('play best')) {
         if (lab.playChess.isGameOver()) {
@@ -651,9 +661,9 @@
         }
       }
 
-      // 4. Studio & Navigation commands
+      // 4. Studio, Trading Tower & Navigation commands
       if (this.deps.onStudioCommand) {
-        const studioMsg = this.deps.onStudioCommand(cmd);
+        const studioMsg = await this.deps.onStudioCommand(cmd);
         if (studioMsg) {
           return this._reply(studioMsg, studioMsg);
         }

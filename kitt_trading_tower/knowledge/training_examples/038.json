@@ -1,0 +1,1 @@
+{"id":38,"name":"False breakout detection","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"false_break","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"false_break":false}}

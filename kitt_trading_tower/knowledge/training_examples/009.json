@@ -1,0 +1,1 @@
+{"id":9,"name":"Analyze market liquidity","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"mean_dollar_volume","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"mean_dollar_volume":46349.21180979358,"zero_volume":0}}

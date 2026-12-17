@@ -35,6 +35,7 @@ let activatingOnlinePlayers = false;
 let sqliteLibrary;
 let chessLab;
 let freefallWeb;
+let kittTower;
 let privateTower;
 let pendingTowerSession;
 const towerEndpoint = 'https://inkwork.psacard.online/api/trading-tower';
@@ -213,11 +214,12 @@ function updatePreview() {
 
 function route() {
   const h = location.hash || '';
-  const showTower = !!privateTower && h === '#trading-tower';
-  const mode = showTower ? 'tower' : h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : h.startsWith('#freefall') ? 'freefall' : h.startsWith('#assist') ? 'assist' : 'workspace';
+  const showBuiltInTower = h.startsWith('#trading-tower');
+  const showPrivateTower = !showBuiltInTower && !!privateTower && h === '#private-tower';
+  const mode = showBuiltInTower ? 'kitt-tower' : showPrivateTower ? 'tower' : h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : h.startsWith('#freefall') ? 'freefall' : h.startsWith('#assist') ? 'assist' : 'workspace';
   if (privateTower) {
-    privateTower.panel.hidden = !showTower;
-    if (showTower) {
+    privateTower.panel.hidden = !showPrivateTower;
+    if (showPrivateTower) {
       privateTower.tab.setAttribute('aria-current', 'page');
       privateTower.view.load();
     } else {
@@ -228,13 +230,16 @@ function route() {
   const isChess = mode === 'chess';
   const isFreefall = mode === 'freefall';
   const isAssist = mode === 'assist';
+  const isTower = mode === 'kitt-tower';
   $('samples').hidden = !training;
   $('workspace').hidden = mode !== 'workspace';
   $('chess').hidden = !isChess;
   if ($('freefall')) $('freefall').hidden = !isFreefall;
   if ($('assist')) $('assist').hidden = !isAssist;
+  if ($('trading-tower')) $('trading-tower').hidden = !isTower;
   if (!isChess) chessLab?.hide();
   if (!isFreefall) freefallWeb?.hide();
+  if (!isTower) kittTower?.hide();
   $('export-wrap').style.visibility = mode === 'workspace' ? '' : 'hidden';
   closeExport();
   $('workspace-tab').toggleAttribute('aria-current', mode === 'workspace');
@@ -242,7 +247,8 @@ function route() {
   $('chess-tab').toggleAttribute('aria-current', isChess);
   if ($('freefall-tab')) $('freefall-tab').toggleAttribute('aria-current', isFreefall);
   if ($('assist-tab')) $('assist-tab').toggleAttribute('aria-current', isAssist);
-  if (!showTower) $(isAssist ? 'assist-tab' : isFreefall ? 'freefall-tab' : isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
+  if ($('tower-tab')) $('tower-tab').toggleAttribute('aria-current', isTower);
+  if (!showPrivateTower) $(isTower ? 'tower-tab' : isAssist ? 'assist-tab' : isFreefall ? 'freefall-tab' : isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
   if (training) {
     const available = characters();
     if (!available.includes(activeChar)) activeChar = available[0] || '';
@@ -254,10 +260,13 @@ function route() {
   } else if (isFreefall) {
     freefallWeb?.mount();
     freefallWeb?.show();
+  } else if (isTower) {
+    kittTower?.mount();
+    kittTower?.show();
   } else if (isAssist) {
     const frame = $('assist-frame');
     if (frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src || 'assist/index.html');
-  } else if (!showTower) {
+  } else if (!showPrivateTower) {
     refreshControls();
     updatePreview();
   }
@@ -608,8 +617,8 @@ async function refreshPrivateTower() {
     const module = await import(moduleUrl);
     if (profileSync.arenaSession() !== session || privateTower) return;
     const tab = document.createElement('a');
-    tab.href = '#trading-tower';
-    tab.textContent = module.title;
+    tab.href = '#private-tower';
+    tab.textContent = module.title + ' (Cloud)';
     const panel = document.createElement('section');
     panel.hidden = true;
     panel.setAttribute('aria-label', module.title);
@@ -626,7 +635,7 @@ async function refreshPrivateTower() {
     $('chess-tab').after(tab);
     $('chess').after(panel);
     privateTower = { tab, panel, view, session };
-    if (location.hash === '#trading-tower') route();
+    if (location.hash === '#private-tower') route();
   } catch {
     // This workspace is only linked when the server confirms the owner session.
   } finally {
@@ -1033,11 +1042,23 @@ if (window.ChessLabUI && $('chess')) {
     }
   });
 }
+if (window.KittTradingTowerUI && $('trading-tower')) {
+  kittTower = new window.KittTradingTowerUI($('trading-tower'), { notify });
+  window.InkworkTradingTower = kittTower;
+}
 if (window.InkworkFreefallUI && $('freefall')) {
   freefallWeb = new window.InkworkFreefallUI($('freefall'), {
     getChessLab: () => chessLab,
-    onStudioCommand(raw) {
+    async onStudioCommand(raw) {
       const low = String(raw || '').toLowerCase().trim();
+      if (/\b(?:open|go to|show|switch to)\s+(?:trading|trading\s+tower|tower|kitt)\b/.test(low)) {
+        location.hash = '#trading-tower'; route(); return 'Opened KITT Trading Tower.';
+      }
+      if (kittTower) {
+        kittTower.mount();
+        const tradeReply = await kittTower.runCommand(raw);
+        if (tradeReply) return tradeReply;
+      }
       if (/\b(?:open|go to|show|switch to)\s+(?:chess|chess lab)\b/.test(low)) {
         location.hash = '#chess'; route(); return 'Opened Chess Lab.';
       }

@@ -1,0 +1,1 @@
+{"id":50,"name":"Estimate news relevance and uncertainty","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"uncertain","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"relevant":0,"uncertain":0,"method":"headline heuristic"}}

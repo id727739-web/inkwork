@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "ssh_alias": "",
+  "ssh_user": "kitt",
+  "remote_root": "/opt/kitt/current",
+  "state": "/var/lib/kitt",
+  "local_port": 8765
+}

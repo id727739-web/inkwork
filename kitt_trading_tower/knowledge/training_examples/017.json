@@ -1,0 +1,1 @@
+{"id":17,"name":"Calculate VWAP","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"vwap","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"vwap":101.59406407923453}}

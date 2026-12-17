@@ -1,0 +1,8 @@
+# Source capture on 14 December 2026
+
+[Shared chat](https://chatgpt.com/share/6b201043-0078-83ed-b489-2ad36915d034) · [Public snapshot endpoint](https://chatgpt.com/backend-api/share/6b201043-0078-83ed-b489-2ad36915d034). The HTML route showed a generic card or HTTP 503. share.html and preview.png are that public card. The JSON endpoint returned the public snapshot, title Trading VPS Setup. SHA-256 61ea9e218ab08c0dfb65ec752c6a6b35e13fa8024ab882e38554fe812f078467. All 106 node identifiers match between the mapping and linear sequence. One root, 6 user, 46 assistant, 28 system and 25 tool entries. All 25 tool entries only report redaction in the supplied export. Empty entries contain no additional visible text. No private chat history is included.
+
+Reviewed the six requests at nodes 2, 43, 66, 80, 86 and 91, status messages 14, 46 and 68, full responses 41, 64, 78, 85, 90 and 104. Verified the overlapping split segments 31+42, 61+65, 75+79 and 97+105 are present inside the merged responses. The canonical five blocks were extracted directly, with the third add-on using its distinct writing delimiters. HANDOFF.md is the sixth, shorter transfer instruction. tools/archive.py validates shared widget content and node coverage. Keep the raw archive offline.
+
+The original 2D dashboard SVG contains a stepped night tower, five linked levels and a communication feed. Additional embedded graphics specify the hybrid budget, contest drawdowns, population split, private SSH architecture and example control layout. These are specifications, never actual account telemetry. See reference_images for all image identifiers and research/architecture for independent references.
+

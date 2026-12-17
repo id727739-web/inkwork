@@ -1,0 +1,1 @@
+{"id":5,"name":"Measure realized volatility","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"per_bar_sigma","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"per_bar_sigma":0.0003795655572890381,"shock":false}}

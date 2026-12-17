@@ -1,0 +1,11 @@
+[Unit]
+Description=KITT backup schedule
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+Persistent=true
+RandomizedDelaySec=75
+Unit=kitt-backup.service
+
+[Install]
+WantedBy=timers.target

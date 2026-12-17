@@ -1,0 +1,1 @@
+{"id":3,"name":"Analyze trading volume","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"volume","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"volume":459.0,"mean20":449.5,"relative":1.0211345939933258}}

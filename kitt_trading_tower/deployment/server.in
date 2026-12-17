@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+google-genai
+alpaca-py
+psutil
+defusedxml
+httpx
+cryptography

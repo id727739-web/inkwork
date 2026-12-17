@@ -1,0 +1,704 @@
+[
+  {
+    "node": 41,
+    "query": "Google Gemini blue purple official sparkle logo",
+    "source": "https://commons.wikimedia.org/wiki/File%3AGoogle-gemini-icon.svg",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/jfsa8do4RVSal0UJHVqAEnxEpCU5GCSKePu7r7Q12M-ws9-mCoKVSS5pkUc6dCVxSvZi8tdrvzO8KZKT7_oMNZK7cPuNa-nc_NPYybCaa9--TUCzCDehygn63TVOt80P8I8E7eQhPHqRfA-C6Ae6zzkmpG7BhmO4RyUpKtgcnfECjDKCrsoYpGdX-fjIOfar?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/iDGFv3VxU-b7jUM1QYLBrVOw3CVM6qSymQsLdfh_hKbZ6F6JvnxNgwdvKauFqpWWGdsYb9hJouTjMM8Umu3XGQowDm4YUIaW_EoXiwl1Uo9uCwawUU-ibOekoSeNPAPq2_YkLzuwPK3AsUETS67HQvCApxIc7XJTfJq_1bdIKag?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          3840,
+          3840
+        ],
+        "sha256": "f9ba7d7caa348908bf5570c142b7cc4bc4107dbcf96794aed31cf0d3b7be6513"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "8a10bd5d320fd7ebd2a25df4e5b1253a5d975424ae1c83ef4757335466776925"
+      }
+    ]
+  },
+  {
+    "node": 64,
+    "query": "Burj Khalifa full tower architectural photography blue hour Dubai detailed glass facade",
+    "source": "https://www.toureiffel.paris/en/the-monument/great-world-tours",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/mIz0sRDD8mlXv5fONnLH1pIzIjcr_aabd9ONAiOvV0einKdLWNRkuyCP2jszKYrEP-j33JXVX6a25YKs6WVw73v3cD0qsyJRMlIvamUY7huHPZWF3vxFr-7DmIFAf6c9aY-hPhzt09NLHd352A-iOaQCWx_Rzx6s13CcK-fd6-dYDn0wNjFDVS52ocCN23pE?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/SRSFKWlvZsUwu9aSAUf3P_yG2GLjnW7c2VNObV1rW3OkG-CgGhEG90pr4CCKgo6ou_EnR1hbRN1exaR_8Fr8RdCRt31UeSdMssS4mI385zb2ovK8PAnFjvB3bnVsfaatYVkdKMkgksuraMFqDmqIbf5I70y6T590W3ls5ou1p_0?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          600,
+          728
+        ],
+        "sha256": "127c3cb4f423330cddd243adbb3611ef6a78c349e39556de035cfc8ccfe62e92"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          600,
+          728
+        ],
+        "sha256": "127c3cb4f423330cddd243adbb3611ef6a78c349e39556de035cfc8ccfe62e92"
+      }
+    ]
+  },
+  {
+    "node": 64,
+    "query": "luxury futuristic high rise financial trading office panoramic Dubai skyline many trading desk monitors cinematic 3D render",
+    "source": "https://www.topgraph.ai/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/OdMR_G2domLkSmt7rDo5qBT3AVvImRxlYNgjI7C2TvuL_tG1YBYziI6jv3MuiYEwGgaweevRZCv94NoUWD1CqrPXGAZKL5iSX6AchPi-ZNE0GaxEmFW8_glG-vvsACuyXWNWQuv07l3Mcr6CkWyfmEiwYRipQSse4AlSgea4SmRgWaeertmeK47I7W1TJZr0?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/LW0etFH94KlBsn93TufcLDr9FmSrFiCDF_f8YPxWel1dUBftbw-63varT8jy7KSDiGpg8C4KvYvqRH_po1OBOh20bwN_6kSsSiEQNx1IGJe-_mNc3JkTgzCqBL4QCgXTyqjVk7nsPqE_sP9wUgWniH1WJ5wXYuKInej1I724mEE?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "656d2671fe74bd33f72d0a79bc01fec3d7c5ac1e984e45e6510c17629563a862"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1529,
+          860
+        ],
+        "sha256": "7150cacdd42306145bfe5433acd0fddbb838cc39a47fc1391c3342b313c4b388"
+      }
+    ]
+  },
+  {
+    "node": 64,
+    "query": "miniature futuristic white friendly humanoid robots working computers office 3D simulation",
+    "source": "https://viden.ai/autogpt-pa-vej-mod-selvstaendige-ai-agenter-i-undervisningen/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/K6EWQc3b-0RtaA_2PEfzinjBmJCuapmpS9g-n_ihKvngoEIYfGdVKlGMPvj3BBnzIawc8eShD50sYdudZQB-5gmzlCTB4SmFrPgzB6TiF0FAvsWybbg-KTWyOG2CEAUtM6UtHOIgUht7_lum1c-3CZHhAz-9Co3eF6Ht697ZTGVPlQ0zU_WdFnbeVV6NauCw?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/nmuCKdi3rvnbzJJ7bl8lKB-aqSJB0su1QLoQEtsYPbyYijo6GmWi5-65HdJ1qJy4dvRT-Eg-E-tNVXm0tuDaO6wi9lJcCAHY5uCkHV8o2y58j9r2ivJpNKWi7GM-_1_3Cpq6fjjkWKiLl6NIvc0jp-7rFWMIbCGuzkGzrgP-QmI?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1232,
+          928
+        ],
+        "sha256": "37bbb5c3e406ec69a780589d3b77873c7edbfd0d3215b2b08b90208785a50054"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1142,
+          860
+        ],
+        "sha256": "4260eafc16beeadee0bf0adf26feb50d351c916153b623ea4f552a4b2d8aadb0"
+      }
+    ]
+  },
+  {
+    "node": 64,
+    "query": "luxury futuristic skyscraper executive penthouse office panoramic windows financial data screens night Dubai",
+    "source": "https://ai2.work/blog/how-agentic-ai-is-reinventing-wealth-management-and-investment-advisory",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/RrGYc6wB4Y_N6g3M_ClrznUHkv91EQBTRQJMSQmzm5AMsUyhmC0OCvBCk8LO6U0bdkVl6qrJzwEYXkW1ijgvFBDez8avoQZ39vy9tF1f11CmuvZ1OYVqS-t5Lo0papSVsaTwuVRt8HO5V1a-NXXB1vAejOiyv4Cgz8wOsKtKycpmv7TlwOlHod30kS6CFq1V?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/s5pF-w_ogYrqXyj55rzmVyKhQWlBj3YOKlfXoFamr5JuK6KZCO_plC3fKcfPKLUovmDeXM3Oup1_B61F7Xn9YA5UtM0jvdVflFpIlOjZyw_IWoVRaVSujAt6T84UNBRfAyTF5b507ig_8R_ifRqrOf02RsG7AkBNEJ8iMXOQ6js?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1536,
+          1024
+        ],
+        "sha256": "ee5200933e87f7d1bb0ddc08516b5660fa077a370062917447d1c838d30195be"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1290,
+          860
+        ],
+        "sha256": "e20d489b88e9cb59b709529e64428bae27fb3eac169a8fafdf63e87a7eac41da"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "Burj Khalifa full height architectural photography Dubai dusk entire tower spire podium",
+    "source": "https://honorisdubai.com/en/dubai/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/piEhR3EOLcz6CnTWYegZZzGuXkudM3pO2AtF2E3wDLI1a5gruJKkFMHYV2Iolupz6v93vVahmXJPjZZEWdRxZd0_wSqVGLr786GcwT365jReJVHGweLOgSW6nQiLsjtxZixSSRBRSbNXCGu4HSmhEv9tXKGqJ_HksZkVxH3Roljqu0w7ze7jwIgqJN9zJLyv?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/YSU43AYPLtYxYRH83MTTgq7f_miqAsi4WSASYfb0Z38_tEH_ymPZzt-jpc8NKSXjKyWp4Roz5knUl-pazxWNnWC_FjkImV04FOK0jW8g7FOzEnQIi9c8-9DzbpXcxRhHYgxNDpUje076S8aINji4M-upZ2cErCvyF2cUpnSCvrw?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          900,
+          1221
+        ],
+        "sha256": "43ad1dbd4efd570b9e1e2966ec3fd698e0aec0cda567574fada960a539190284"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          900,
+          1221
+        ],
+        "sha256": "43ad1dbd4efd570b9e1e2966ec3fd698e0aec0cda567574fada960a539190284"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "Burj Khalifa architectural Y shaped footprint floor plan three wing SOM",
+    "source": "https://newatlas.com/william-baker-interview-burj-khalifa/50751/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/DjvUqLgcx1YQbmatH1J6epOJeG75w79zif_XWq_oPC5OWwfzcAwrgr_22uCNS99OBg4QT-2HhTTB0ntIaCi7ggw1n-l5Yfr6onJ9qaXk5CR6BY-Kftb396iHuXFgJjjHmGTydPFAvj9w0zXGPOyd65eZ2IkWUPudEGo0iCm2NHKkJQBFArGHap-d0uMs6s3k?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/xxAxnZ6NP7YG4k7q1fFkiucWK9xkjEcpKjUH6FYT7rmRJt5TAmSTWWzU6umK5NczlTtV0dSXyRFmaRJ18WWXrb-AWHEqVh6uSaFocRDi25RMMB6WD0lIBBrPcDUxTM4H5LtRruJADZ9DX8FBVYERzEtp92_OSIErdSV9K5M7cWQ?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1526,
+          1080
+        ],
+        "sha256": "b273f17dbfeacfc08906e25866bc4b323e9c9a19a19decd2e39596ec51301062"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1215,
+          860
+        ],
+        "sha256": "96211986322f347a10b000911b4f5c9030a95a92019c70732d101ae046e473d3"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "Burj Khalifa luxury elevator interior polished metal marble lighting",
+    "source": "https://www.evaraelevators.com/products",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/wb25ei1blzobMDAT0dEXzkRInRV631o-UEUqXUl1tVakfeizxIF5JLw6u3wrUuWF4v7TWz4eS9Yp6DLjGOnkPa5RCIcIoAIT9fP1hd7PL_Y36MHkkadf3gYtquZ-Y0padCn5XRwbRz54D8WpkOINWwdyhSIQ2UiDPKVZxe4Mf4BFSmkp_4T8qdPTobEZC2DR?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/PeR3xKwUEIMgbnpPV-LKQuzvc2_uJtfcuduDgQIBrJN9YLC7dAqKnj0DuInySWgnNi5-etUnz6b9ke-YF7mrR_Ttr68sGQs3W2FoB6gdTGbcUhDx_CnO1HmxDkbbhlSZoqsHCqGYkeVCSQvH-Qc18lLrG4IpINvpiyEi1zrU-XY?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1536,
+          1024
+        ],
+        "sha256": "3f8467b1c08101238a6a67c65edeb87e3732f20a5bf021cc0ffa98a860037479"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1290,
+          860
+        ],
+        "sha256": "038a68dc2122d93142f1cc1d12a40f0034a280e8eccbbd9fcf94628da89d2a42"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "Burj Khalifa At The Top observation deck panoramic Dubai skyline interior night",
+    "source": "https://media.gettyimages.com/id/1212279461/photo/dubai-night-view-seen-from-the-observation-deck-of-burj-khalifa.jpg?b=1&s=612x612&w=0&k=20&c=BrssxaLLk4ynhciBpp5pjqg9jjEozfThme_YXnTfBWI=",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/M0jiZoPSUO1OgAxEY0PE9C4dKJadt5xY5Zqhd8sS50rCHudV4YMMF8Eo6kxXOL7r9MsPTMclSrPPaJxEgRsEKUytuGhi2cDy_SfPwlbJV7XHBtxXCtaW6RhiZcs5wog-qlfNVOmSN9P9hAs5G89UB4Oxf0yv2CGAj1uiI5f2MYrGmrr4hqcKe-U4MIwXfTYX?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/cSYHYXUdoneJNyLKVMHcabloPvFwVVURlyYIA6VWxM2j_0ZD_7S5sEhW8uI7dxKTaRsX7hH1T3d0pDBTsQ8IfrXcE5HXwfID_Lt4QKVRrETb5V2NsCa-dgxRl73kZLJ5VniRjrrZpHmahbZYT2PiyiwdDHOA7TSAfDOa61Sqv11XTFRhQXUI9apN0-zhgb_5?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          2048,
+          1365
+        ],
+        "sha256": "5803a784998c54e853bfc5866bd3387f18c7215bc3ce3d85c8494d4cfe5361b3"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1290,
+          860
+        ],
+        "sha256": "662309009215b8fdf48d655d55538f170eab3ea71b3db69dbd86766dde713f7e"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "Burj Khalifa corporate suites luxury office interior panoramic windows Dubai",
+    "source": "https://ckarchitecture.com/projects/burj115",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/DhkPGOvGsi8i6QWUeO7V7tf-QWctqWcA4kya0AYZHOVxS7gN5fz7uOi5_OUEA7YYObo7k2egK-63NLYhtaINcXoa2d5ZzetT_flcp92NIVECcpTMZCSpEhNsqUEDDvgiCYGpLNHy-Kk7iXqXYeYMsj1dkx7OMPod6wEsIqqNnmyqwvX9YeUxzxVQdjr6Vx-t?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/VDqZ33cK9Ra2DFzJGvUcCeY5QaN5b6DeOg1-vfnkfQbWgEjkgvC0iiEMA2Cgnx0tUPcz8OVOGjlm6lwuLLvpclHkbTzqY6ap_j36vFm3Q-mNgSSsQw2IBd9Zxa42u9UZpQLvk8WiW_NjHNrnN9k69zPR7spDFluaawSoENVqrFM?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1200,
+          800
+        ],
+        "sha256": "686ab365e687e2d5f5770c4d1d34cfc9493f28228aa1efe0880b2bc5104ee9b7"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1200,
+          800
+        ],
+        "sha256": "686ab365e687e2d5f5770c4d1d34cfc9493f28228aa1efe0880b2bc5104ee9b7"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "photorealistic AAA video game male businessman character dark suit 3D full body realistic",
+    "source": "https://www.jabali.ai/game/b6e9e237-7349-4b76-9486-4d8cfc18a3e9/character-life-simulation/cold-ceo-boss/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/HP7ZKlMC7Ed2Gbx0VKS0m5AECIMX1Zmm7_-y0Ab6AYFGoS3GydSJmpTCRhyL0k0VV237jFbknup5pYejpzJcmMJFjjO8SW_qPW-RMit7qT57ABh12s1qWFduinxap7Rl73Je18KZIvtToMgdYWu5xBGIFoAOt_SJTehCikQd2gy8-ZgolL-Sa6mSfgVm0ZFi?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/8mFymDGfcKmwpDWdz9hKPQKSU_JFabBMG-2fmqYj9eqvKspZVUkTSxr3nLMnljgGehDei7LDdiEn_WS5yCE4CEIoUFIpRshzQP5Wyw7oKpQXweQ_kMOJQFsA5U-jiL8_ivdsnBTatzX46QNke64rEYvikJrXwYBcM-Db1GSzmrw?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "c466dd8a80298ce02bb4165f277684bb14e6f10f5c6b52e90f67ea3b75b0b5fe"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "c466dd8a80298ce02bb4165f277684bb14e6f10f5c6b52e90f67ea3b75b0b5fe"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "premium futuristic white humanoid robot blue luminous face realistic 3D character full body",
+    "source": "https://www.shetu66.com/so-sucai/jiqirenmoxing/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/Oll0edjLDrxdDCRatenHX1nZR8KERxvqM6oHRxD-acsKlqeTi45hWFlKvU81ASWzxNfAUHC8AZ_81nw9zBh6OqyXm1HrsxSIdTENN8INi_UgXro8DV-RwO8JqqEiXjuAmAkhlKeDECRBRVPQv8MihPZ7J-S-gd3QUqINVLIkI8AQHPxdqH4hUx0Z8Qjb7vUq?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/BhxaIELWHj3QfEVl7qtP5MvEAFj2I2BTUV3fg7VIme2lkv_eaAvwiCBRkruCsXQyJ28Z9x80MbDpO6yV5owG1XOZy6PE2krEaBO44UKNH2zbWi0t5paFQut4f06ybHrCGs0Gra_jkgiIGBKsfRhHt3lVbKOWSqlo2TAWR50i6L4?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          683,
+          1024
+        ],
+        "sha256": "c7c674339cd6d2203cb771d401aba230306f5bb00a60e057dfe2b467769d6349"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          683,
+          1024
+        ],
+        "sha256": "c7c674339cd6d2203cb771d401aba230306f5bb00a60e057dfe2b467769d6349"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "ultra realistic architectural visualization Burj Khalifa Dubai night luxury illuminated skyscraper cinematic starry night skyline",
+    "source": "https://www.freepik.com/premium-photo/amazing-skyline-cityscape-with-illuminated-skyscrapers-downtown-dubai-night-with-stars-milky-way-united-arab-emirates_21009330.htm",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/8VVBKgzCmjF3RgBrEil6NbMqLEavAlU72yO1M4vhyK0sxsxTQJ2W8G1vGUKqqqTJNMrOF2RDLmfT1_X-ihh03-5aZoSQjDSOROt4CMffa_CZ8S-GpBsYwmAOsy1uAXZ0a8ZEa2wtkATO-9xHNCcnzqes9mfERFYp24YbLFt6Xz3pfl72y4V4fjSefGBYg_rV?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/lmqU3ZKTKrGz26tWbUL55ZMDFUgXGSe8FHC7Av5Jrmmh9AwT_FUIms4K_osub5JHYfYZbJBNq7upEmbCpupAXv2YMYUVgeNUcN1LsMoTYLhbjLbN5S32t2f5tbVYoeQ1FuE8X89y7HOg2sT2Awt2T0v0gTDjvmLhwVpmv1ffX7Q?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          720
+        ],
+        "sha256": "ca88b6cf557ded2987be16170676003aeefc7bff055cb7d1b7c2ebf0c2763e98"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          720
+        ],
+        "sha256": "ca88b6cf557ded2987be16170676003aeefc7bff055cb7d1b7c2ebf0c2763e98"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "photorealistic luxury financial trading floor curved panoramic skyscraper windows Dubai multiple trading computer monitors unreal engine architectural visualization",
+    "source": "https://scanx.trade/stock-market-news/global/bank-of-america-sees-india-as-strategic-growth-market-upgrades-fy26-gdp-forecast-to-7-6/29380829",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/Gyp8gfYtrsdjnZdo7TRoaGD3H2irz2of2-JbS86pW2O6XjZnNLUrRj7YCugLfosA1VS-1_sk411v0iPeHxZuMRhC_c2SG8j9dk_1t_KS4sO7tKAQ2fckFp2bxgLw--BfHA_VbKSs7rdlXmk8E-j-2-3L3BqGGME5NshmL2R-r9tgBdzN4JzFAql3xFOkQDHl?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/NR8wdacafU1xavXUUlxVJA4tU8cP08pPrcf9Bxv7JdnOzYYjOyuWww_R0HD8ekGGHR2mIhXURl7kKk1DYehwGFboFyHzCBeXaOHZpoJIFkZ7fMk_IRXD9FqRmXcfbD6sV6m0xcuK5iRve8Rp45z5mpv9wlUalaV6tfr8IXFyZdw?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          768
+        ],
+        "sha256": "dc74e31ed10a319fa39fab221e073b8e67a4cfb75351eb43c35fdbe8affa01ec"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          768
+        ],
+        "sha256": "dc74e31ed10a319fa39fab221e073b8e67a4cfb75351eb43c35fdbe8affa01ec"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "ultra luxurious modern skyscraper elevator cabin marble gold brushed metal architectural visualization",
+    "source": "https://www.bayan-qa.com/",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/-e3WaP7hPQi0yBNN_eCIwcKRTDMhFe56e3TA8LwYwtHPImoYDuTeUtvA-HwFKHDdHZzgT7BlfnK0EXdDjKMRaqDmXzY66Zr7nyrUpnXwzW7R8alZk0ZdKktEoJ6LDltWYvlXz0pIJlt0hJJ4BJcPAL1NK0eyAMYX1qwhFhDjUqaRABhVOc5UeLQQL30btfGo?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/lUoM3dIW9w3uBP1nVlWUz-MWx-unNAbdF2PXslyb2oW706GIxl8thb0DtQtLZFrQi4wocmGVrmuOswRQDvp3aQsu3ap4NDn-DxGYTIgrM0Me2pU0tH2yviAryOsShskIsmdVR16xKE3Y2H2AuujXerArl093M4f5JTvWnGNvafI?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "54a027a2c26fa01f838dd5e93b6b633c6a0254c62fc7901e5ff64479359335a1"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "54a027a2c26fa01f838dd5e93b6b633c6a0254c62fc7901e5ff64479359335a1"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "luxury corporate office cafeteria panoramic Dubai windows coffee bar architectural rendering",
+    "source": "https://rawcoffeecompany.com/blogs/blogs/commercial-automated-coffee-solution-by-raw",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/bf1YO0oDPZ0HDsOC5UG-vGUjOfCvMy4G0ti8PCvlLOFP8asLMA5uQy2jKqTxFmhUwFBu61wZP_5vZVfmgRtaDOaZmZpGMvTO3Zr1j2leSppKwDpuPEnrL3pV28INJ75oxxGs8HwO4i3porwobmhfPbijXnd29DeDTo5tdHT5jXe3dDOzTBvzfvHE0U0Vavwo?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/gZpUg0kG9oRNgka7-x7Zuv7CYRGa4vzDo2dI6Y2qeYTKqPf_SgTIiZsDbmU8duZ8KZEh4OzRcQWBTdG2uK4wxKEC2Z85X2AKeuFBtF-8idPK_vBcvDC0vivn3GoNROY-KKiKuhsicjYT4jmfbHXEBQzjJDVU2yQLeoLewT2tckE?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          2368,
+          2016
+        ],
+        "sha256": "67efc9e2da1a6b9a6ce2e7bfbf8cba33f208142604e6c461014568d6ca6995d4"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          872
+        ],
+        "sha256": "ef547c962205e79f0947afcc6e52b8a847d35fe8081e79cfeb088ff781dd1899"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "realistic futuristic financial data center server racks blue lighting glass walls cinematic 3d interior",
+    "source": "https://media.gettyimages.com/id/1341075718/photo/server-racks-in-computer-network-security-server-room-data-center-3d-rendering.jpg?b=1&s=612x612&w=0&k=20&c=XtRkOerFZ0bXPabnoHwZVW5Zx16sVFTW4WKdeqHqOjA=",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/jc16lrbdNduim_p0gdMrtmy_enHQcttVr-rSHqBs-cPEB8hob0hRVo2vnKP4eZg4IKUqE82dgJuYrGNZE33q0H84JIL7lJZzxyDB8NT5Q-SAPzRZ6E5ZEEuia7572rCqLxaCka5IENmss-uzSs3OPoDaW0vGE5PiBq3T2vO-xaMqgDmmcbkpgZV5gqE0mm5J?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/mWX0q3xsgYKRB5eJB265t2LhjKRY_CrGsDFTNpYi3OwZOWdch_VIb0M8rg_zDCqTn6QQMaYKOs8HP1FVUtfPJjj0pK8S-cN-TlrofgdskTnS6rD5-6w2KNCJtuunBECv5DM0QG8BSzR2uhFgmfTh03oYBzZMxcJ47tfXCZq87HfNAwzfqPkxNcta_uQRWhJ_?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          2048,
+          1281
+        ],
+        "sha256": "86e89b1c0fdbe970c46ef2b68da1735b5e83167eb6ca2094ea679fdf397c1fb7"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1375,
+          860
+        ],
+        "sha256": "f9f4abfa1cb08882f1bdc43ad9220dd663bd58f680edc78d4d4ebe001d3ec176"
+      }
+    ]
+  },
+  {
+    "node": 78,
+    "query": "luxury billionaire executive penthouse office Dubai skyline night marble desk panoramic window realistic rendering",
+    "source": "https://betterprompt.me/prompts/dream-workspace",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/lsAo7cOy8xKmyAWFRmqEXfFwPI01ixJbV94p9Xb6ibDL7HWyNIIsjvs8iWCP0FOUoryTG6ViCIytctTGASvAW1OrLk8TMWfUybkAHv7sxBbAdA2YWglCZQF99mPliugWLnfkIV-aTn-MB6SP9NXpjdWkVf7_WZTsxJvFSBU02rmRswd5bI-O7XNleHteMT1O?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/AHZ1s2JtuaJNR6iZU_LmlbLTTXC1Mq0ny4TbopUQouy56EbQAAdTnRSt6MJ3TLfB8wyC4EY3h1rR36SONXX1IrRtScmAqRTVXW7AmYzXup-cbYKLzQ2Ivtlu9gkFjwfeLWftqKZk9fM1RtwPVJSfQhFZMRsPzQs1-gTj5AR2Bhs?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "aba4ee43d8dc96304d6e74686f52f34e63b93855566cb4c2bb5ddc336b553ba0"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "aba4ee43d8dc96304d6e74686f52f34e63b93855566cb4c2bb5ddc336b553ba0"
+      }
+    ]
+  },
+  {
+    "node": 90,
+    "query": "photorealistic AAA science fiction underground fusion reactor enormous circular glowing blue energy core industrial cables observation catwalks unreal engine 5 environment",
+    "source": "https://www.pictet.co.jp/featured/gloin-20th-anniversary.html",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/8ZgdDQb99wXol-PqvGlXMEqUhEad5jMj4iGZwdy4MLGaWRcr6StMspnmbIuCpwleXzSuDuOeYJoECbNcjPjQai4A5PdqsFtOcL4lSR_wXwr1rs7Q97hgcHVggCpLsqFaeyBK9_Jf8jED3xfqoRfvI5mt-pbPmeLBasUKVP-zAMax-TZ2cDiEU-pyP6SMgj8q?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/Y87O2FUhUiuhgwhFgB745xIhXT-cjQP35EM4NGV-QenDnL23ZlM8QSbkpsrQCWIVdYNvY4DP5NJINLV-7vm5rY43Gulct0rspe_wj3xn2ffVu-5YZciBTnKaDzTVT3zgKRKn6ufvQ5LoR6aFwVzYl5MAd8eiXy6_H4lCjdEcS9I?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          717
+        ],
+        "sha256": "7e229d1f5dc9c4c077611c7ebe9ceaca2bb00a96074628af5921d5caff9e469a"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          717
+        ],
+        "sha256": "7e229d1f5dc9c4c077611c7ebe9ceaca2bb00a96074628af5921d5caff9e469a"
+      }
+    ]
+  },
+  {
+    "node": 90,
+    "query": "cinematic futuristic artificial intelligence laboratory suspended white humanoid android connected to mechanical neural cables glass containment machine high quality science fiction concept art",
+    "source": "https://www.tasteray.com/articles/movies-about-robots",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/o1SrNTWrVfYwPSGzgLd3V4hOqEkx1-IGqqT_81uBo5XG8fJBcN6nj98jB1b6hXG6qfQs-v-kWIYeoB8EXNZ-M2viB97QQUhvIx-JhPa2FK2ha1zldjs6IOvEtV7HaycqUBw740IIsoziRRciJira8jXgxzdrdgNMNnDFFs8yMskJyTloxAJv8tVqjOYAnpR1?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/SeV7FEAHEKMf52IJ1UE9CmKbMbpVL2G_v1Qg816RyHqpkD8jOWl9jkdnZbr5bn5CVplhEm2b5tzxNfHnaJJO1FE5obHO61Qo2e5zH_D0dxAr4NahssP9itdq3s1yugi3hoAcpoR-TNoZLcADMFss5w4BP5_fV2mQxUrjr7PD9uk?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "6c86c60d81fae981e952139784402bf0703147e9c589859897c271cf9da1aa59"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "6c86c60d81fae981e952139784402bf0703147e9c589859897c271cf9da1aa59"
+      }
+    ]
+  },
+  {
+    "node": 90,
+    "query": "premium futuristic white silver blue humanoid robot executive manager luxury corporate office realistic 3D render",
+    "source": "https://www.suffolk.edu/law/alumni/suffolk-law-magazine/2024/the-ai-revolution-will-it-remake-law-practice",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/SoP1El_G--Mw12Md3SNZDmB5f7sojPyiNBe2LGFvzHfOsFKqkL-jm8JDDtpfeEv7_DzWNYLdjWDTgkYEx3vvbarWf1K7j_WfH-4Z14hHSZPpw2nDO-Cy5trD5GrsNnThChL1SKHnzJUhiifCWC99c207UIHcG2jIH9WYxQ5viPb0fqrL5SlFUCpl1denJ9Cq?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/OQfvQH4cumNVgZf9l4U3HDeia2ISA6pfLg_L3Tt24oUYoVjgfIFOY83Uvervcdz58ZbwQ2ojbiEQCQ-noPar8fbKREonroHTzxYjrRP4x9VYURoRvS6KV8cYmfbKmSeafT59txLyBT9oikhIi4xi4BWGS-01hYY3zVhkqB3BSHc?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1179,
+          1203
+        ],
+        "sha256": "11d7717ef58882716ef19166cfd1cde204adc4b3c0af258ca1c0e3634addbf62"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1045
+        ],
+        "sha256": "34fe6e410cc41823a157c02647f7501847c611b9dea2602ff583e19fd8a94139"
+      }
+    ]
+  },
+  {
+    "node": 90,
+    "query": "black graphite futuristic humanoid android red subtle light advanced security command center realistic render",
+    "source": "https://medium.com/kinomoto-mag/the-strategic-use-of-ai-in-modern-warfare-drones-and-beyond-28ed39940fba",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/PfnKA3BjfI3MXjsa9NS7x1jlhSYJxYGkRln1k0HmPOYnCysLaUA4MmF4RJJpQ1er8h4aC1diNmUUV3GsDXgWXsXhL1DbtNPepZm8JaKuun2vC2siT8iuKT2wwUy8IMNVjeJFFKJay4g-28wnryZH94nBDc4gV6vZD9LetrltvUbou5h5SJO3ynungr9aODW1?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/gSvYRmRBghH0CMJ3VYIa6E_pqPrznSHryJoqu_Gfj-IMOvZKjIcV7tyzpbyYfg8y6r-YfwIVdeX7SusnR___B2RzqaZtNQ8KUbC9ioM85esf4Ns2r3WzqBFaAH4CfXkEW18GEVTNwCFURMRZkwEweNWGIvtrouInQ2IsD9PxHNg?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "59ce112ae5aca892ea5d470bbd238e8ab243d287224a4a93c0ced426de192d19"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "59ce112ae5aca892ea5d470bbd238e8ab243d287224a4a93c0ced426de192d19"
+      }
+    ]
+  },
+  {
+    "node": 90,
+    "query": "realistic futuristic underground research laboratory scientists working monitoring computers glass reactor observation room cinematic game environment",
+    "source": "https://deepdreamgenerator.com/ddream/9qeh1fzozk1",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/UGk4LszXmewZQGg6GHRIkmrv3vzlIar1U9HA08p6vEMaPkrZZA5IyapmyXhh4O3AoyzIzEJe_0-42JgW-6FuYQdTb-1ED88Gn03QbOru5cm0r2-XbUM6UPM6PJEygL2cJpJJ5zU97IcLb3qZ0GlLkeq_vCnCWenB5lsh2qehFivluqU7S02Gf_ZH-ucM_i_j?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/i28qcwfNHHssf4YKsuBQ71_JUpR-GV9A5Qjs9lpxWpNWTOWNa66LeV_G-4u42NVB1ZfREM4UgHdiomXMpKg1XtyDWXdo1uORePmAvahBSQy-aYRxGb-f3Q3AEc32JqjL7zdmR1vbD6mo1B1ZC9GktOddTQoZidmgCyuHIaooezc?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          2352,
+          1568
+        ],
+        "sha256": "54a345f3e9587870a7475bc9181804a1b201489b8ba8a4125895ebfdff63acc8"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1290,
+          860
+        ],
+        "sha256": "e688ba51c3de8098725c26837aa705b148c4d66d8ff7566d1baa18d47de461b0"
+      }
+    ]
+  },
+  {
+    "node": 90,
+    "query": "futuristic underground command center giant holographic miniature Dubai city skyscrapers illuminated blue energy network cinematic photorealistic",
+    "source": "https://insidedubaiestate.com/news/dubai-dm-ulab-urban-renewal-oldest-neighborhoods",
+    "variants": [
+      "https://images.openai.com/static-rsc-4/zNclpSOoW9ZfrlezqYsvWCglCzOpRdOntqzcSvXydwgv-IIL9lop-R-59nWGEkBiGfI7r2hgmyGmw-KMP8I97emKCQe9qFIbCk2MByAx5xdFTaYqA-_aHab2U7OE4B2x2lYiXua3di8Nn3FeovlK00GwCKqauQeO1PR3haaIeLpux0yT-vKEwFWdJ4qMeVDK?purpose=fullsize",
+      "https://images.openai.com/static-rsc-4/gcYhDTKIsO3kBc9rrtvpkFFBqqszlLDMKKDbR8fYY5ts7ctqfIQHt9XqlbpX9sodHxptQu_-kyvBDMzSRu3L2803ISjBWPX8JUbtMe-507tKf0qZbbg8HjqvXlA4wbECFnmbznnJnDtW6PJ7E4ZQUvRurgD78CcbVLqrhlFrSsM?purpose=inline"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1280,
+          896
+        ],
+        "sha256": "2aee432541ed82f010562b2553c8c2990274cdc68b5a711d04d5dd041b5f4597"
+      },
+      {
+        "status": "decoded",
+        "size": [
+          1229,
+          860
+        ],
+        "sha256": "18601833ecac79d35a83fdd11315b9ab5284f059b69acd9d6b6708dd3309f3d2"
+      }
+    ]
+  },
+  {
+    "node": null,
+    "query": "Additional URL in safe_urls",
+    "source": null,
+    "variants": [
+      "https://images.openai.com/static-rsc-1/RVuC55mbLHDsQXtbUxAvazOtvl7hLYxoVkHUKa85BmADg7X8hOmN-dnz0Uh5SH3TTFt0R5q6Yt8HZ5HQVtF1cEnuy3Nt-R1byMDzohQDnB44QtV_NjQjDy7ExPLXOV5D"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "515bdaa4475031affc3aa2a1f248f79a09b44a712d30c3c00cbfcb15316632bf"
+      }
+    ]
+  },
+  {
+    "node": null,
+    "query": "Additional URL in safe_urls",
+    "source": null,
+    "variants": [
+      "https://images.openai.com/static-rsc-1/Y2EI_OPvqz6sXEC3lnZ_rgSkpHjWNTOiYaUw-jWCYCtMTK_qFW-3iCvG4d7LQjx-_z9nzFRPSxd00qSl55trFqfxttrJyJUkyBkeO6JA3UFHTopEWziQDD5ohYbD9_Ha"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1271,
+          760
+        ],
+        "sha256": "39718f4c51e6684963341fa2504ff1128b0d63458dd5e5fe35b3428f0c63aa8c"
+      }
+    ]
+  },
+  {
+    "node": null,
+    "query": "Additional URL in safe_urls",
+    "source": null,
+    "variants": [
+      "https://images.openai.com/static-rsc-1/Y8-mwH6WKQu7EgkVSYboycyUyuWXXm0EU-yz9vTT2eh-G8p9eB7q_bShE6WSKR_RdvkUGwZW0Ro7MCTUqsg-k2VItKLVRPYDYjdbGWyqQVVew32L66M0CxzpQ31YSGrxQ0R-K61D_eScvbHN6EZwOORAz_BhubFUHszzb_g6_W_CClfo_OfAwg4xEaMCfF8-vzPE0jnPEW6Nzj7VWEQJnA"
+    ],
+    "results": [
+      {
+        "status": "decoded",
+        "size": [
+          1200,
+          600
+        ],
+        "sha256": "78e83d8d27a060e8b840081bb690f2eb3c24106b25ff74df8a16714bd3d876ba"
+      }
+    ]
+  }
+]

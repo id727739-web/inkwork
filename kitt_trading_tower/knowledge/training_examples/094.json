@@ -1,0 +1,1 @@
+{"id":94,"name":"Record experimental results","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"record","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"record":"c85c65d3fd0e463aaef27a285d27b16f","stage":"pending"}}

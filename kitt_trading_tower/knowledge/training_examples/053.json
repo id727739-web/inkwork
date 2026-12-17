@@ -1,0 +1,1 @@
+{"id":53,"name":"Parameter sensitivity testing","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"net","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"net":{"10":0.7574880442200449,"20":0.5523801002556201,"40":0.12243096636838935}}}

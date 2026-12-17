@@ -1,0 +1,1 @@
+{"id":85,"name":"Compare benchmark performance","version":1,"scenario":"synthetic M5 session and labeled headline fixtures","expected":"excess","negative":"missing grant, unknown field","passed":true,"denials":2,"example":{"excess":-0.13990128628202214}}
