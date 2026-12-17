@@ -15,11 +15,20 @@ const files = {
   'sql-asm.js': 'text/javascript; charset=utf-8',
   'SQLJS-LICENSE.txt': 'text/plain; charset=utf-8',
   'Kalam-Regular.woff2': 'font/woff2',
-  'Kalam-LICENSE.txt': 'text/plain; charset=utf-8'
+  'Kalam-LICENSE.txt': 'text/plain; charset=utf-8',
+  'chess/chess.css': 'text/css; charset=utf-8',
+  'chess/chess.js': 'text/javascript; charset=utf-8',
+  'chess/bots.js': 'text/javascript; charset=utf-8',
+  'chess/brain.js': 'text/javascript; charset=utf-8',
+  'chess/trainer.js': 'text/javascript; charset=utf-8',
+  'chess/features.js': 'text/javascript; charset=utf-8',
+  'chess/chess-ui.js': 'text/javascript; charset=utf-8',
+  'chess/stockfish.js': 'text/javascript; charset=utf-8',
+  'chess/stockfish.wasm': 'application/wasm'
 };
 const assets = {};
 for (const [file, type] of Object.entries(files)) {
-  const binary = file.endsWith('.woff2');
+  const binary = file.endsWith('.woff2') || file.endsWith('.wasm');
   const content = await readFile(resolve(root, file));
   assets[file] = [type, content.toString(binary ? 'base64' : 'utf8'), binary];
 }

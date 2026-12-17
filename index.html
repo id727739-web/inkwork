@@ -7,9 +7,16 @@
   <title>Inkwork — Handwriting Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234b51d3'/%3E%3Cpath d='M10 28c6-1 8-4 12-10l5-7 3 3-5 7c-5 6-7 8-15 7Z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="chess/chess.css">
   <script defer src="ink.js"></script>
   <script defer src="qrcode.js"></script>
   <script defer src="sync.js"></script>
+  <script defer src="chess/chess.js"></script>
+  <script defer src="chess/bots.js"></script>
+  <script defer src="chess/brain.js"></script>
+  <script defer src="chess/trainer.js"></script>
+  <script defer src="chess/features.js"></script>
+  <script defer src="chess/chess-ui.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -37,6 +44,7 @@
     <symbol id="i-blank" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/></symbol>
     <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5m-4-4a7 7 0 0 1 11.6-3L20 10M4 14l3.4 4A7 7 0 0 0 19 15"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chess" viewBox="0 0 24 24"><path d="M8 20h8M9 17h6l-1-5 3-3-2-4-2.5 1.5L10 5 8 8l2 2-1 7Z"/><circle cx="13.5" cy="8.5" r=".6"/></symbol>
   </svg>
 
   <header class="topbar">
@@ -45,6 +53,7 @@
       <nav class="tabs" aria-label="Studio">
         <a id="workspace-tab" href="#workspace" aria-current="page"><svg><use href="#i-edit"/></svg>Workspace</a>
         <a id="samples-tab" href="#samples"><svg><use href="#i-samples"/></svg>My handwriting</a>
+        <a id="chess-tab" href="#chess"><svg><use href="#i-chess"/></svg>Chess Lab</a>
       </nav>
       <div class="header-actions">
         <button type="button" class="button secondary sync-button" id="device-sync" title="Device sync" aria-label="Device sync"><svg><use href="#i-sync"/></svg><span>Sync</span></button>
@@ -192,6 +201,8 @@
         </section>
       </div>
     </section>
+
+    <section id="chess" aria-label="Chess Training Lab" hidden></section>
   </main>
   <dialog id="sync-dialog" aria-labelledby="sync-title">
     <div class="sync-dialog-header">

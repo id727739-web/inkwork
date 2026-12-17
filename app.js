@@ -31,6 +31,7 @@ const pendingDrawings = new Map();
 let activePointer = null;
 let profileSync;
 let sqliteLibrary;
+let chessLab;
 
 function validCharacter(char) {
   return typeof char === 'string' && char.length <= 80 && !Ink.isWhitespace(char) &&
@@ -153,10 +154,10 @@ function fitScale(format) {
 }
 
 function updatePreview() {
-  if (!$('samples').hidden || renderFrame) return;
+  if ($('workspace').hidden || renderFrame) return;
   renderFrame = requestAnimationFrame(() => {
     renderFrame = null;
-    if (!$('samples').hidden) return;
+    if ($('workspace').hidden) return;
     const layout = getLayout();
     page = Math.min(page, layout.pages.length - 1);
     const scale = zoom ?? fitScale(layout.format);
@@ -185,18 +186,25 @@ function updatePreview() {
 }
 
 function route() {
-  const training = location.hash === '#samples';
+  const mode = location.hash === '#samples' ? 'samples' : location.hash === '#chess' ? 'chess' : 'workspace';
+  const training = mode === 'samples';
+  const isChess = mode === 'chess';
   $('samples').hidden = !training;
-  $('workspace').hidden = training;
-  $('export-wrap').style.visibility = training ? 'hidden' : '';
+  $('workspace').hidden = mode !== 'workspace';
+  $('chess').hidden = !isChess;
+  $('export-wrap').style.visibility = mode === 'workspace' ? '' : 'hidden';
   closeExport();
-  $('workspace-tab').toggleAttribute('aria-current', !training);
+  $('workspace-tab').toggleAttribute('aria-current', mode === 'workspace');
   $('samples-tab').toggleAttribute('aria-current', training);
-  $(training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
+  $('chess-tab').toggleAttribute('aria-current', isChess);
+  $(isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
   if (training) {
     const available = characters();
     if (!available.includes(activeChar)) activeChar = available[0] || '';
     refreshTraining();
+  } else if (isChess) {
+    chessLab?.mount();
+    chessLab?._rebuildArenaWall();
   } else {
     refreshControls();
     updatePreview();
@@ -822,6 +830,10 @@ $('disconnect-sync').addEventListener('click', () => {
 });
 
 initializeSync();
+if (window.ChessLabUI && $('chess')) {
+  chessLab = new window.ChessLabUI($('chess'), { notify, loadSQLite });
+  chessLab.mount();
+}
 route();
 handwritingFont.then(() => {
   documentLayout = null;
