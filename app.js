@@ -34,6 +34,9 @@ let activatingArenaOwner = false;
 let activatingOnlinePlayers = false;
 let sqliteLibrary;
 let chessLab;
+let privateTower;
+let pendingTowerSession;
+const towerEndpoint = 'https://inkwork.psacard.online/api/trading-tower';
 
 function validCharacter(char) {
   return typeof char === 'string' && char.length <= 80 && !Ink.isWhitespace(char) &&
@@ -56,10 +59,10 @@ function validateSamples(value) {
   return result;
 }
 
-function loadState() {
+function loadState(snapshot) {
   let saved = {};
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    const data = snapshot ?? JSON.parse(localStorage.getItem(storageKey) || '{}');
     if (data && typeof data === 'object') saved = data;
   } catch {
     storageError = true;
@@ -189,7 +192,17 @@ function updatePreview() {
 
 function route() {
   const h = location.hash || '';
-  const mode = h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : 'workspace';
+  const showTower = !!privateTower && h === '#trading-tower';
+  const mode = showTower ? 'tower' : h.startsWith('#samples') ? 'samples' : h.startsWith('#chess') ? 'chess' : 'workspace';
+  if (privateTower) {
+    privateTower.panel.hidden = !showTower;
+    if (showTower) {
+      privateTower.tab.setAttribute('aria-current', 'page');
+      privateTower.view.load();
+    } else {
+      privateTower.tab.removeAttribute('aria-current');
+    }
+  }
   const training = mode === 'samples';
   const isChess = mode === 'chess';
   $('samples').hidden = !training;
@@ -201,7 +214,7 @@ function route() {
   $('workspace-tab').toggleAttribute('aria-current', mode === 'workspace');
   $('samples-tab').toggleAttribute('aria-current', training);
   $('chess-tab').toggleAttribute('aria-current', isChess);
-  $(isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
+  if (!showTower) $(isChess ? 'chess-tab' : training ? 'samples-tab' : 'workspace-tab').setAttribute('aria-current', 'page');
   if (training) {
     const available = characters();
     if (!available.includes(activeChar)) activeChar = available[0] || '';
@@ -210,7 +223,7 @@ function route() {
     chessLab?.mount();
     chessLab?.show();
     chessLab?._syncRoomFromHash();
-  } else {
+  } else if (!showTower) {
     refreshControls();
     updatePreview();
   }
@@ -530,6 +543,117 @@ function showSyncStatus({ connected, linked, message, pending, failure, account,
   $('sync-pair-actions').hidden = !linked;
   $('sync-now').disabled = !!pending;
   $('open-synced').hidden = location.protocol !== 'file:';
+}
+
+async function towerRequest(session, query, body) {
+  const headers = { Authorization: 'Bearer ' + session };
+  if (body) headers['Content-Type'] = 'application/json';
+  const response = await fetch(towerEndpoint + query, {
+    method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body),
+    cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(15000)
+  });
+  const result = query === '?client' && response.ok ? await response.text() : await response.json();
+  if (!response.ok) throw new Error(result.error || 'unavailable');
+  return result;
+}
+
+async function refreshPrivateTower() {
+  const session = profileSync?.arenaSession();
+  if (privateTower && privateTower.session !== session) {
+    privateTower.tab.remove();
+    privateTower.panel.remove();
+    privateTower = null;
+    route();
+  }
+  if (!session || privateTower || pendingTowerSession === session) return;
+  pendingTowerSession = session;
+  let moduleUrl;
+  try {
+    const client = await towerRequest(session, '?client');
+    moduleUrl = URL.createObjectURL(new Blob([client], { type: 'text/javascript' }));
+    const module = await import(moduleUrl);
+    if (profileSync.arenaSession() !== session || privateTower) return;
+    const tab = document.createElement('a');
+    tab.href = '#trading-tower';
+    tab.textContent = module.title;
+    const panel = document.createElement('section');
+    panel.hidden = true;
+    panel.setAttribute('aria-label', module.title);
+    const view = module.mount(panel, {
+      request(query, body) {
+        if (profileSync.arenaSession() !== session) {
+          refreshPrivateTower();
+          throw new Error('not_found');
+        }
+        return towerRequest(session, query, body);
+      },
+      backup: () => chessLab._downloadFullBackup(true)
+    });
+    $('chess-tab').after(tab);
+    $('chess').after(panel);
+    privateTower = { tab, panel, view, session };
+    if (location.hash === '#trading-tower') route();
+  } catch {
+    // This workspace is only linked when the server confirms the owner session.
+  } finally {
+    if (moduleUrl) URL.revokeObjectURL(moduleUrl);
+    if (pendingTowerSession === session) pendingTowerSession = null;
+  }
+}
+
+async function readTowerBackup() {
+  const session = profileSync.arenaSession();
+  if (!session) return null;
+  const rows = [];
+  let cursor = 0;
+  let desktopResearch;
+  do {
+    const page = await towerRequest(session, '?backup=1&after=' + cursor);
+    desktopResearch ||= page.desktopResearch;
+    rows.push(...page.rows);
+    cursor = page.cursor;
+  } while (cursor);
+  return { rows, desktopResearch };
+}
+
+async function readOnlineChessBackup() {
+  const account = profileSync.playerSession();
+  if (!account) return null;
+  const onlineChess = { games: [], friends: [] };
+  let cursor = '';
+  do {
+    const query = new URLSearchParams({ backup: '1', cursor });
+    const response = await fetch('https://inkwork.psacard.online/api/players?' + query, {
+      headers: { Authorization: 'Bearer ' + account }, cache: 'no-store', signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error('Online chess archive unavailable.');
+    const page = await response.json();
+    onlineChess.games.push(...page.games);
+    if (page.friends) onlineChess.friends = page.friends;
+    cursor = page.cursor;
+  } while (cursor);
+  return onlineChess;
+}
+
+async function readSiteBackup(requireTower) {
+  const handwritingStudio = structuredClone(state);
+  const [chess, tower] = await Promise.allSettled([readOnlineChessBackup(), readTowerBackup()]);
+  const omitted = [];
+  if (chess.status === 'rejected') omitted.push('Online chess');
+  if (tower.status === 'rejected') omitted.push('Trading Tower');
+  if (requireTower && !tower.value) throw new Error('Could not include your private Tower records. Please retry.');
+  return { handwritingStudio, onlineChess: chess.value, tradingTower: tower.value, backupInfo: { omitted } };
+}
+
+function restoreBackupHandwriting(snapshot) {
+  state = loadState(snapshot);
+  $('draft').value = state.draft;
+  page = 0;
+  documentLayout = null;
+  persist();
+  refreshControls();
+  updatePreview();
+  profileSync.changed();
 }
 
 function loadSQLite() {
@@ -858,7 +982,8 @@ $('disconnect-sync').addEventListener('click', () => {
 initializeSync();
 if (window.ChessLabUI && $('chess')) {
   chessLab = new window.ChessLabUI($('chess'), {
-    notify, loadSQLite, arenaSession: () => profileSync.arenaSession(),
+    notify, loadSQLite, siteBackup: { read: readSiteBackup, restoreHandwriting: restoreBackupHandwriting },
+    arenaSession: () => profileSync.arenaSession(),
     arenaSignIn: () => $('sync-dialog').showModal(),
     playerSession: () => profileSync.playerSession(),
     playerSignIn: () => {
@@ -874,6 +999,9 @@ if (window.ChessLabUI && $('chess')) {
     }
   });
 }
+window.addEventListener('inkwork-arena-account', refreshPrivateTower);
+window.addEventListener('focus', refreshPrivateTower);
+refreshPrivateTower();
 route();
 handwritingFont.then(() => {
   documentLayout = null;

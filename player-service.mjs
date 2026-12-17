@@ -103,10 +103,10 @@ async function playerContact(db, me, them, action) {
   return json({ ok: true });
 }
 
-async function playerChallenge(db, name, other, mode, now) {
+async function playerChallenge(db, name, other, mode, now, prior = null) {
   if (!Object.hasOwn(playerModes, mode)) return playerError('invalid_time_control');
   const id = crypto.randomUUID();
-  const [white, black] = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? [name, other] : [other, name];
+  const [white, black] = prior ? [prior.black, prior.white] : crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? [name, other] : [other, name];
   const duration = playerModes[mode][0];
   const saved = await db.prepare(`INSERT INTO chess_player_games
       (id,sender,recipient,white,black,state,mode,fen,white_ms,black_ms,updated_at)
@@ -176,6 +176,17 @@ async function playerMatchCommand(db, id, body, name, now) {
   return saved ? json({ match: playerGame(saved, now, true) }) : playerError('position_changed', 409);
 }
 
+async function playerBackup(db, name, cursor, now) {
+  if (cursor && !/^[a-f0-9-]{36}$/u.test(cursor)) return playerError('invalid_request');
+  const games = await db.prepare(`SELECT * FROM chess_player_games
+    WHERE (sender = ? OR recipient = ?) AND id > ? ORDER BY id LIMIT 41`).bind(name, name, cursor).all();
+  const visible = games.results.slice(0, 40);
+  const friends = cursor ? null : await db.prepare(`SELECT low, high, sender, accepted FROM chess_friends
+    WHERE low = ? OR high = ?`).bind(name, name).all();
+  return json({ games: visible.map(row => playerGame(row, now, true)), friends: friends?.results,
+    cursor: games.results.length > 40 ? visible.at(-1).id : null });
+}
+
 async function players(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (!['GET', 'POST'].includes(request.method)) return playerError('method', 405);
@@ -183,7 +194,9 @@ async function players(request, env) {
   if (!name) return playerError('sign_in', 401);
   const db = env.DB;
   const now = Date.now();
-  const id = new URL(request.url).searchParams.get('game');
+  const query = new URL(request.url).searchParams;
+  const id = query.get('game');
+  if (request.method === 'GET' && query.get('backup') === '1') return playerBackup(db, name, query.get('cursor') || '', now);
   if (id && !/^[a-f0-9-]{36}$/u.test(id)) return playerError('unknown_game', 404);
   await db.prepare(`INSERT INTO chess_player_presence VALUES (?,?)
     ON CONFLICT(username) DO UPDATE SET seen_at = excluded.seen_at WHERE seen_at < ?`).bind(name, now, now - 17000).run();
@@ -194,6 +207,13 @@ async function players(request, env) {
   }
   const body = await readEnvelope(request);
   if (!body) return playerError('invalid_request');
+  if (id && body.action === 'rematch') {
+    const prior = await db.prepare(`SELECT * FROM chess_player_games
+      WHERE id = ? AND state = 'finished' AND (white = ? OR black = ?)`).bind(id, name, name).first();
+    if (!prior) return playerError('unknown_game', 404);
+    const opponent = prior.white === name ? prior.black : prior.white;
+    return playerChallenge(db, name, opponent, prior.mode, now, prior);
+  }
   if (id) return playerMatchCommand(db, id, body, name, now);
   const other = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
   if (!playerNamePattern.test(other) || other === name) return playerError('invalid_username');

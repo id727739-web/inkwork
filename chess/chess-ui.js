@@ -110,6 +110,7 @@
       this.root = root;
       this.notify = options.notify || (() => {});
       this.loadSQLite = options.loadSQLite || null;
+      this.siteBackup = options.siteBackup;
       this.arenaSession = options.arenaSession;
       this.arenaSignIn = options.arenaSignIn;
       this.playerSession = options.playerSession;
@@ -132,6 +133,7 @@
 
       // Play vs Bots + Clock + Auto-Play + Coach Radar state
       this.playChess = new global.__CC_Chess();
+      this.playGeneration = 0;
       this.playBot = global.ChessBots.BOT_MAP.magnus;
       this.botCategory = 'all';
       this.playerColor = 'w';
@@ -215,7 +217,8 @@
       this._bindEvents();
       document.addEventListener('visibilitychange', () => this.show());
       this.trainer.setSuspended(true);
-      await this.trainer.init();
+      this.trainerReady ||= this.trainer.init();
+      await this.trainerReady;
       this.trainer.onUpdate(dirtyIds => this._onTrainerUpdate(dirtyIds));
       this.show();
       this._renderBotList();
@@ -380,6 +383,7 @@
                     </div>
                     <div style="display:flex;gap:6px;">
                       <button type="button" class="cs-btn" id="btn-copy-pgn">Copy PGN</button>
+                      <button type="button" class="cs-btn" id="btn-reset-game">Reset game</button>
                       <button type="button" class="cs-btn danger" id="btn-resign">Resign</button>
                     </div>
                   </div>
@@ -685,12 +689,12 @@
               <div class="cs-topbar" style="margin-bottom:12px;">
                 <div>
                   <h1>Neural Brain &amp; Full Backup</h1>
-                  <p>Everything auto-saves to IndexedDB + rolling backup. Download your full backup (.json) or SQLite anytime so nothing is ever lost.</p>
+                  <p>Download one SQLite file with this device’s handwriting and chess learning, plus your available online records.</p>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button type="button" class="cs-btn green" id="btn-dl-full-backup">💾 Download Full Backup (.json)</button>
+                  <button type="button" class="cs-btn green" id="btn-dl-full-backup">💾 Download Full Backup (.sqlite)</button>
                   <button type="button" class="cs-btn" id="btn-load-full-backup">📂 Restore Full Backup</button>
-                  <input type="file" id="full-backup-input" accept=".json,application/json" hidden>
+                  <input type="file" id="full-backup-input" accept=".sqlite,.json" hidden>
                   <button type="button" class="cs-btn" id="btn-dl-brain-json">Brain Only (.json)</button>
                   <button type="button" class="cs-btn" id="btn-dl-brain-sql">Download SQLite (.sqlite)</button>
                   <button type="button" class="cs-btn" id="btn-load-brain">Load Brain (.json)</button>
@@ -1037,6 +1041,11 @@
         this._resetClocks();
       });
       q('btn-new-game').addEventListener('click', () => this._startNewPlayGame());
+      q('btn-reset-game').addEventListener('click', () => {
+        if (this.playChess.history().length && !this.playRecorded && !confirm('Reset this coach game from the starting position?')) return;
+        this._stopAutoPlay();
+        this._startNewPlayGame(true);
+      });
       q('btn-undo-move').addEventListener('click', () => this._undoPlayMove());
       q('btn-hint-move').addEventListener('click', () => this._showHint());
       q('btn-flip-board').addEventListener('click', () => {
@@ -1306,11 +1315,14 @@
       this._updatePlayMeta();
     }
 
-    _startNewPlayGame() {
+    _startNewPlayGame(keepSide = false) {
+      this.playGeneration++;
+      this.botThinking = false;
+      this.root.querySelector('#promo-overlay').hidden = true;
       clearTimeout(this._autoPlayTimer);
       this._autoPlayTimer = null;
       const side = this.root.querySelector('#play-side').value;
-      this.playerColor = side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
+      if (!keepSide) this.playerColor = side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
       this.boardFlipped = this.playerColor === 'b';
       this.playChess.reset();
       this.playTrajectory = [];
@@ -1431,9 +1443,11 @@
     }
 
     async _triggerBotMove() {
+      const generation = this.playGeneration;
       this.botThinking = true;
       this._updatePlayMeta();
       await new Promise(r => setTimeout(r, 200));
+      if (generation !== this.playGeneration) return;
       if (this.playChess.isGameOver() || this.playRecorded) {
         this.botThinking = false;
         return;
@@ -1442,6 +1456,12 @@
       let chosen = null;
       if (this.playBot.style.useStockfish && this.trainer.stockfish.supported) {
         const sfRes = await this.trainer.stockfish.analyze(this.playChess.fen(), { skill: 17, depth: 11, movetime: 240 });
+        if (generation !== this.playGeneration) return;
+        if (this.playRecorded || this.playChess.isGameOver()) {
+          this.botThinking = false;
+          this._updatePlayMeta();
+          return;
+        }
         if (sfRes?.bestmove?.length >= 4) {
           const from = sfRes.bestmove.slice(0, 2);
           const to = sfRes.bestmove.slice(2, 4);
@@ -2229,6 +2249,7 @@
       const waitMs = Math.max(250, Math.round(this.autoPlayJitter ? base * (0.7 + Math.random() * 0.6) : base));
       this._syncAutoPlayUI(`Playing in ${(waitMs / 1000).toFixed(1)}s…`);
 
+      const generation = this.playGeneration;
       this._autoPlayTimer = setTimeout(async () => {
         this._autoPlayTimer = null;
         if (!this.autoPlay || this.botThinking || this.playRecorded || this.playChess.isGameOver()) return;
@@ -2243,7 +2264,7 @@
         }
         if (!chosen && this.trainer.stockfish.supported) {
           const sfRes = await this.trainer.stockfish.analyze(this.playChess.fen(), { skill: 18, depth: 11, movetime: 220 });
-          if (!this.autoPlay) return;
+          if (!this.autoPlay || generation !== this.playGeneration) return;
           if (sfRes?.bestmove?.length >= 4) {
             const from = sfRes.bestmove.slice(0, 2);
             const to = sfRes.bestmove.slice(2, 4);
@@ -2627,62 +2648,81 @@
       }
     }
 
-    _downloadFullBackup() {
-      let handwriting = null;
+    async _downloadFullBackup(requireTower = false) {
+      if (this.backupBusy) return;
+      this.backupBusy = true;
+      const button = this.root.querySelector('#btn-dl-full-backup');
+      if (button) button.disabled = true;
+      let database;
       try {
-        handwriting = JSON.parse(localStorage.getItem('inkwork.studio.v1') || 'null');
-      } catch {}
-      const bundle = {
-        type: 'inkwork-full-backup',
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        chessBrain: this.trainer.brain.toJSON(),
-        chessVision: this.vision ? this.vision.toJSON() : null,
-        chessProfiles: {
-          activeId: this.profiles.activeId,
-          accounts: this.profiles.accounts
-        },
-        syncRoomId: this.syncRoomId,
-        handwritingStudio: handwriting
-      };
-      const stamp = new Date().toISOString().slice(0, 10);
-      downloadFile(
-        new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }),
-        `inkwork-full-backup-${stamp}.json`
-      );
-      this.notify('Full backup downloaded (Brain + Vision AI + Profiles + Archives)!');
+        this.trainerReady ||= this.trainer.init();
+        const [SQL, site] = await Promise.all([this.loadSQLite(), this.siteBackup.read(requireTower), this.trainerReady]);
+        const sections = {
+          chessBrain: this.trainer.brain.toJSON(),
+          chessVision: this.vision?.toJSON(),
+          chessProfiles: { activeId: this.profiles.activeId, accounts: this.profiles.accounts },
+          ...site
+        };
+        database = new SQL.Database();
+        database.run(`CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+          CREATE TABLE sections (key TEXT PRIMARY KEY, json TEXT NOT NULL);
+          INSERT INTO metadata VALUES ('format', 'inkwork-full-backup'), ('version', '2');`);
+        database.run("INSERT INTO metadata VALUES ('exportedAt', ?)", [new Date().toISOString()]);
+        for (const [key, value] of Object.entries(sections)) {
+          if (value != null) database.run('INSERT INTO sections VALUES (?, ?)', [key, JSON.stringify(value)]);
+        }
+        const stamp = new Date().toISOString().slice(0, 10);
+        downloadFile(new Blob([database.export()], { type: 'application/vnd.sqlite3' }), `inkwork-backup-${stamp}.sqlite`);
+        const omitted = site.backupInfo.omitted;
+        this.notify(omitted.length ? 'Device backup downloaded. Unavailable: ' + omitted.join(', ') : 'Full backup downloaded.');
+      } catch (error) {
+        this.notify(error.message || 'Could not download the full backup.');
+      } finally {
+        database?.close();
+        this.backupBusy = false;
+        if (button) button.disabled = false;
+      }
     }
 
     async _restoreFullBackup(file) {
+      let database;
       try {
-        const parsed = JSON.parse(await file.text());
-        if (!parsed || parsed.type !== 'inkwork-full-backup') {
-          throw new Error('Not an Inkwork full backup file.');
+        let parsed;
+        if ((await file.slice(0, 16).text()) === 'SQLite format 3\0') {
+          const SQL = await this.loadSQLite();
+          database = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
+          database.run('PRAGMA trusted_schema = OFF');
+          const metadata = Object.fromEntries(database.exec('SELECT key, value FROM metadata')[0]?.values ?? []);
+          if (metadata.format !== 'inkwork-full-backup' || metadata.version !== '2') throw new Error('Unsupported backup.');
+          parsed = Object.fromEntries(database.exec('SELECT key, json FROM sections')[0]?.values
+            .map(([key, json]) => [key, JSON.parse(json)]) ?? []);
+        } else {
+          parsed = JSON.parse(await file.text());
+          if (parsed?.type !== 'inkwork-full-backup') throw new Error('Unsupported backup.');
         }
+        if (!confirm('Restore the handwriting studio and chess learning on this device from this backup?')) return;
+        this.trainerReady ||= this.trainer.init();
+        await this.trainerReady;
         if (parsed.chessBrain) {
           this.trainer.brain.loadJSON(parsed.chessBrain);
           await this.trainer.saveToStorage();
         }
-        if (parsed.chessVision && this.vision) {
-          this.vision.loadJSON(parsed.chessVision);
-        }
+        if (parsed.chessVision && this.vision) this.vision.loadJSON(parsed.chessVision);
         if (parsed.chessProfiles && Array.isArray(parsed.chessProfiles.accounts) && parsed.chessProfiles.accounts.length) {
           this.profiles.accounts = parsed.chessProfiles.accounts;
           this.profiles.activeId = parsed.chessProfiles.activeId || parsed.chessProfiles.accounts[0].id;
           this.profiles.save();
         }
-        if (parsed.handwritingStudio && typeof parsed.handwritingStudio === 'object') {
-          try {
-            localStorage.setItem('inkwork.studio.v1', JSON.stringify(parsed.handwritingStudio));
-          } catch {}
-        }
+        if (parsed.handwritingStudio) this.siteBackup.restoreHandwriting(parsed.handwritingStudio);
         this._refreshStats();
         this._refreshBrainView();
         this._refreshProfileUI();
         this._updatePlayMeta();
-        this.notify('Full backup restored! All learned weights, Vision AI, and profiles are back.');
+        this.notify('Full backup restored on this device.');
       } catch {
         this.notify('Could not restore backup file.');
+      } finally {
+        database?.close();
       }
     }
   }

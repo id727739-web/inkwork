@@ -167,6 +167,11 @@
       try {
         const result = await this.request(id, body);
         if (epoch !== this.epoch) return;
+        if (body.action === 'rematch') {
+          this.open(null);
+          this.q('message').textContent = 'Rematch requested. Waiting for your opponent to accept.';
+          return;
+        }
         this.q('message').textContent = {
           challenge: 'Challenge sent.', 'friend-request': 'Friend request sent.',
           'friend-accept': 'Friend added.', 'friend-remove': 'Contact removed.'
@@ -301,8 +306,8 @@
         actions.append(button('Resign', () => { if (confirm('Resign this match?')) send('resign'); }));
       } else if (match.state === 'finished') {
         state.textContent = (match.result === 'draw' ? 'Draw' : match.result === own ? 'You won' : 'Opponent won') + ' · ' + match.reason;
-        const opponent = own === 'w' ? match.black : match.white;
-        actions.append(button('Rematch', () => this.command({ action: 'challenge', username: opponent, mode: match.mode }), true));
+        const label = match.result !== 'draw' && match.result !== own ? 'Request revenge' : 'Request rematch';
+        actions.append(button(label, () => this.command({ action: 'rematch' }, match.id), true));
       } else state.textContent = 'Challenge pending';
       this.q('history').textContent = match.history.map((move, index) => (index % 2 ? '' : (Math.floor(index / 2) + 1) + '. ') + move.san).join(' ');
       this.q('message').textContent = '';
