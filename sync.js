@@ -148,11 +148,16 @@ const InkSync = (() => {
     }
 
     function update(message, pending = false) {
-      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account, arenaSession: savedArenaSession() });
+      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account,
+        arenaSession: savedArenaSession(), playerSession: savedSession('playerSession') });
     }
 
     function savedArenaSession() {
-      const session = settings?.arenaSession;
+      return savedSession('arenaSession');
+    }
+
+    function savedSession(type) {
+      const session = settings?.[type];
       return typeof session === 'string' && Number(session.split('.')[0]) > Date.now() ? session : '';
     }
 
@@ -265,15 +270,16 @@ const InkSync = (() => {
       }
     }
 
-    function configure(key, create = false, account = '', arenaSession = null) {
+    function configure(key, create = false, account = '', arenaSession = null, playerSession = null) {
       if (!keyPattern.test(key)) throw new Error('Enter a valid Inkwork sync link.');
       if (settings?.key !== key) {
-        settings = { key, revision: 0, ids: [], custom: [], create, account, arenaSession };
+        settings = { key, revision: 0, ids: [], custom: [], create, account, arenaSession, playerSession };
         secretCache = undefined;
         linked = false;
       } else if (account) {
         settings.account = account;
         settings.arenaSession = arenaSession;
+        settings.playerSession = playerSession;
         if (!settings.revision && create) settings.create = true;
       }
       save();
@@ -295,13 +301,13 @@ const InkSync = (() => {
         const key = settings?.key || encode(crypto.getRandomValues(new Uint8Array(32)));
         const wrapped = await encrypt(key, secret);
         const account = await accountRequest(username, 'PUT', access, { salt, wrapped, ownerCode });
-        configure(key, true, username, account.arenaSession);
+        configure(key, true, username, account.arenaSession, account.playerSession);
         return username;
       }
-      const { wrapped, arenaSession } = await accountRequest(username, 'POST', access, ownerCode ? { ownerCode } : undefined);
+      const { wrapped, arenaSession, playerSession } = await accountRequest(username, 'POST', access, ownerCode ? { ownerCode } : undefined);
       const key = await decrypt(wrapped, secret);
       if (settings && settings.key !== key && !confirmMerge()) return;
-      configure(key, true, username, arenaSession);
+      configure(key, true, username, arenaSession, playerSession);
       return username;
     }
 
@@ -326,6 +332,8 @@ const InkSync = (() => {
       link: input => configure(parseLink(input)),
       useAccount,
       arenaSession: savedArenaSession,
+      playerSession: () => savedSession('playerSession'),
+      account: () => settings?.account || '',
       hasDifferentKey: input => !!settings && settings.key !== parseLink(input),
       linkUrl: () => settings && linked ? origin + '/#sync=' + settings.key : '',
       changed: () => { changes++; if (settings) schedule(); },

@@ -26,6 +26,7 @@ const files = {
   'chess/features.js': 'text/javascript; charset=utf-8',
   'chess/chess-ui.js': 'text/javascript; charset=utf-8',
   'chess/online-arena.js': 'text/javascript; charset=utf-8',
+  'chess/online-players.js': 'text/javascript; charset=utf-8',
   'chess/pretrained-brain.json': 'application/json; charset=utf-8',
   'chess/stockfish.js': 'text/javascript; charset=utf-8',
   'chess/stockfish.wasm': 'application/wasm',
@@ -53,5 +54,6 @@ try {
 }
 const worker = await readFile(resolve(root, 'worker.mjs'), 'utf8');
 const arena = await readFile(resolve(root, 'arena-service.mjs'), 'utf8');
+const players = await readFile(resolve(root, 'player-service.mjs'), 'utf8');
 await writeFile(resolve(output, 'server/index.js'),
-  'const assets = ' + JSON.stringify(assets) + ';\nconst arenaGames = ' + JSON.stringify(buildArenaGames()) + ';\n' + arena + '\n' + worker);
+  assets['chess/chess.js'][1] + '\nconst assets = ' + JSON.stringify(assets) + ';\nconst arenaGames = ' + JSON.stringify(buildArenaGames()) + ';\n' + arena + '\n' + players + '\n' + worker);

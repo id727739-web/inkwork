@@ -31,6 +31,7 @@ const pendingDrawings = new Map();
 let activePointer = null;
 let profileSync;
 let activatingArenaOwner = false;
+let activatingOnlinePlayers = false;
 let sqliteLibrary;
 let chessLab;
 
@@ -511,7 +512,7 @@ async function importProfile(event) {
   }
 }
 
-function showSyncStatus({ connected, linked, message, pending, failure, account, arenaSession }) {
+function showSyncStatus({ connected, linked, message, pending, failure, account, arenaSession, playerSession }) {
   const notice = $('sync-status');
   notice.hidden = !connected && !failure;
   notice.textContent = message;
@@ -521,7 +522,8 @@ function showSyncStatus({ connected, linked, message, pending, failure, account,
   $('sync-setup').hidden = connected;
   $('sync-connected').hidden = !connected;
   if (arenaSession) activatingArenaOwner = false;
-  $('sync-account-form').hidden = !!account && !activatingArenaOwner;
+  if (playerSession) activatingOnlinePlayers = false;
+  $('sync-account-form').hidden = !!account && !activatingArenaOwner && !activatingOnlinePlayers;
   $('arena-owner-activate').hidden = account !== 'jameshimself' || !!arenaSession || activatingArenaOwner;
   $('sync-account-label').hidden = !account;
   $('sync-account-label').textContent = account ? 'Signed in as ' + (account === 'jameshimself' ? 'JamesHimself' : account) : '';
@@ -857,7 +859,19 @@ initializeSync();
 if (window.ChessLabUI && $('chess')) {
   chessLab = new window.ChessLabUI($('chess'), {
     notify, loadSQLite, arenaSession: () => profileSync.arenaSession(),
-    arenaSignIn: () => $('sync-dialog').showModal()
+    arenaSignIn: () => $('sync-dialog').showModal(),
+    playerSession: () => profileSync.playerSession(),
+    playerSignIn: () => {
+      const account = profileSync.account();
+      if (account && !profileSync.playerSession()) {
+        activatingOnlinePlayers = true;
+        $('sync-account-form').hidden = false;
+        $('account-username').value = account === 'jameshimself' ? 'JamesHimself' : account;
+        $('account-username').dispatchEvent(new Event('input'));
+      }
+      $('sync-dialog').showModal();
+      if (activatingOnlinePlayers) $('account-password').focus();
+    }
   });
 }
 route();

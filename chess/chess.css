@@ -1152,3 +1152,19 @@
 @media(max-width:850px) { .cs-online-layout { grid-template-columns:minmax(0,1fr) } }
 @media(max-width:450px) { .cs-online-head { flex-wrap:wrap; gap:6px } }
 @media(prefers-reduced-motion:reduce) { .cs-online-piece { transition:none } }
+.cs-player-lobby { display:grid; gap:13px }
+.cs-player-lobby h2 { font-size:16px; margin:0 0 10px }
+.cs-player-find { display:flex; flex-wrap:wrap; align-items:end; gap:9px }
+.cs-player-find label { display:grid; gap:4px; color:var(--cs-muted); font-size:12px }
+.cs-player-find input, .cs-player-find select { background:var(--cs-surface-2); color:var(--cs-text); border:1px solid var(--cs-border); padding:7px; border-radius:6px; min-height:34px }
+.cs-player-row { padding:8px 0; border-top:1px solid var(--cs-border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+.cs-player-actions { display:flex; flex-wrap:wrap; gap:6px }
+.cs-player-badge { border-radius:100px; padding:1px 5px; background:#bada88; color:#15220c; font-size:10px }
+.cs-player-board { width:min(100%,560px); aspect-ratio:1; display:grid; grid-template:repeat(8,1fr)/repeat(8,1fr); overflow:hidden; border-radius:8px; margin:auto }
+.cs-player-square { background:#eee9d0; display:grid; place-items:center; border:0; padding:0; position:relative }
+.cs-player-square.dark { background:#67845a }
+.cs-player-square.last { box-shadow:inset 0 0 0 90px #dce9634d }
+.cs-player-square.selected { box-shadow:inset 0 0 0 3px #f0c84b }
+.cs-player-square.legal::after { content:""; position:absolute; width:24%; height:24%; border-radius:50%; background:#151b1470 }
+.cs-player-square .cs-piece { width:80%; height:80%; overflow:visible; z-index:1; pointer-events:none }
+.cs-player-moves { max-height:190px; overflow:auto; line-height:1.75; overflow-wrap:anywhere; color:var(--cs-muted) }

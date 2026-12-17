@@ -112,6 +112,8 @@
       this.loadSQLite = options.loadSQLite || null;
       this.arenaSession = options.arenaSession;
       this.arenaSignIn = options.arenaSignIn;
+      this.playerSession = options.playerSession;
+      this.playerSignIn = options.playerSignIn;
       this.trainer = new global.ChessTrainer.ArenaTrainer();
       this.vision = global.ChessVisionAI ? new global.ChessVisionAI() : null;
       this.sfx = new global.ChessFeatures.SoundFX();
@@ -197,6 +199,19 @@
       this.online = new global.InkworkOnlineArena(this.root.querySelector('#cs-view-online'), {
         pieceSvg, session: this.arenaSession, signIn: this.arenaSignIn
       });
+      this.players = new global.InkworkOnlinePlayers(this.root.querySelector('#cs-view-players'), {
+        pieceSvg, session: this.playerSession, signIn: this.playerSignIn,
+        learn: (match, me) => this.learnOnlineGame(match, me),
+        badge: count => {
+          const el = this.root.querySelector('#cs-player-badge');
+          el.textContent = count ? String(count) : '';
+          el.hidden = !count;
+        },
+        onMatch: playing => {
+          this.playerMatchLive = playing;
+          this.trainer.setSuspended(this.root.hidden || document.hidden || playing);
+        }
+      });
       this._bindEvents();
       document.addEventListener('visibilitychange', () => this.show());
       this.trainer.setSuspended(true);
@@ -216,8 +231,9 @@
     show() {
       if (!this.online) return;
       this.online.setActive(!this.root.hidden && this.subtab === 'online');
+      this.players?.setVisible(!this.root.hidden, this.subtab === 'players');
       this.trainer.lowPriority = !['arena', 'brain'].includes(this.subtab);
-      this.trainer.setSuspended(this.root.hidden || document.hidden);
+      this.trainer.setSuspended(this.root.hidden || document.hidden || this.playerMatchLive);
       this._refreshStats();
     }
 
@@ -234,6 +250,7 @@
 
             <nav class="cs-nav" role="tablist" aria-label="Chess Lab sections">
               <button type="button" class="cs-nav-btn" data-subtab="online" aria-selected="true"><span class="cs-nav-icon">⚡</span>Live Arena</button>
+              <button type="button" class="cs-nav-btn" data-subtab="players" aria-selected="false">Online Players <span id="cs-player-badge" class="cs-player-badge" hidden></span></button>
               <button type="button" class="cs-nav-btn" data-subtab="play" aria-selected="false"><span class="cs-nav-icon">♟</span>Play Coaches</button>
               <button type="button" class="cs-nav-btn" data-subtab="arena" aria-selected="false">Local Training</button>
               <button type="button" class="cs-nav-btn" data-subtab="vision" aria-selected="false"><span class="cs-nav-icon">📷</span>Vision AI</button>
@@ -287,6 +304,7 @@
 
             <!-- PLAY VS BOTS -->
             <section id="cs-view-online"></section>
+            <section id="cs-view-players" hidden></section>
             <section id="cs-view-play" hidden>
               <div class="cs-topbar" style="margin-bottom:12px;">
                 <div>
@@ -802,7 +820,7 @@
         for (const b of this.root.querySelectorAll('.cs-nav-btn')) {
           b.setAttribute('aria-selected', b.dataset.subtab === tab ? 'true' : 'false');
         }
-        for (const view of ['online', 'play', 'arena', 'vision', 'puzzles', 'review', 'brain', 'mobile', 'profile']) {
+        for (const view of ['online', 'players', 'play', 'arena', 'vision', 'puzzles', 'review', 'brain', 'mobile', 'profile']) {
           q('cs-view-' + view).hidden = view !== tab;
         }
         if (tab === 'brain') this._refreshBrainView();
@@ -2247,6 +2265,10 @@
 
     // --- MOBILE & ONLINE COMPANION SYNC ---
     _syncRoomFromHash() {
+      if (this.players?.fromHash()) {
+        if (this.subtab !== 'players') this.switchTab('players');
+        return;
+      }
       if (this.online?.fromHash()) {
         if (this.subtab !== 'online') this.switchTab('online');
         return;
@@ -2265,6 +2287,48 @@
           this._pullMobileSync(false);
         }
       }
+    }
+
+    async learnOnlineGame(match, me) {
+      const key = 'inkwork.chess.reviewed-human-games';
+      let completed = {};
+      try { completed = JSON.parse(localStorage.getItem(key) || '{}'); } catch {}
+      if (Object.hasOwn(completed, match.id)) return completed[match.id];
+      const color = me === match.white ? 'w' : 'b';
+      const brain = this.trainer.brain;
+      const trajectory = [], targets = [];
+      let missed = 0;
+      const first = Math.max(0, match.history.length - 48);
+      for (let index = first; index < match.history.length; index++) {
+        if ((index % 2 ? 'b' : 'w') !== color) continue;
+        const replay = new global.__CC_Chess(index ? match.history[index - 1].fen : undefined);
+        const fen = replay.fen();
+        const played = match.history[index];
+        const best = brain.chooseBotMove(replay, global.ChessBots.BOT_MAP.magnus, 'arena', 12);
+        if (!best) continue;
+        const bestPosition = new global.__CC_Chess(fen);
+        bestPosition.move(best);
+        const bestEval = -brain.evaluateFast(bestPosition, true);
+        const actualEval = -brain.evaluateFast(new global.__CC_Chess(played.fen), true);
+        const improved = bestEval - actualEval >= 85;
+        if (improved) missed++;
+        const { feats, posVec } = brain.extractFeatures(replay);
+        trajectory.push({ fen, fen4: fen.split(' ').slice(0, 4).join(' '), feats, posVec, moveSan: improved ? best.san : played.san });
+        targets.push((color === 'w' ? 1 : -1) * (improved ? bestEval : actualEval));
+        if (trajectory.length % 3 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      const result = match.result === 'w' ? 1 : match.result === 'b' ? -1 : 0;
+      if (trajectory.length) {
+        brain.learnFromGame(trajectory, result, null, null, targets);
+        await this.trainer.saveToStorage();
+        this._refreshStats();
+      }
+      const summary = !trajectory.length ? 'No moves to review.' : missed
+        ? 'The bot learned from ' + missed + (missed === 1 ? ' missed improvement.' : ' missed improvements.')
+        : 'The bot learned from the completed game.';
+      completed[match.id] = summary;
+      try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(completed).slice(-180)))); } catch {}
+      return summary;
     }
 
     async _loadLanInfo() {

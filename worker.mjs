@@ -81,7 +81,8 @@ async function account(request, env) {
         await db.prepare('UPDATE inkwork_accounts SET arena_owner = 1 WHERE username = ? AND verifier = ?').bind(name, verifier).run();
       }
     }
-    return json({ wrapped: JSON.parse(saved.wrapped_key), arenaSession: await createArenaSession(name, authorized, env) });
+    return json({ wrapped: JSON.parse(saved.wrapped_key), arenaSession: await createArenaSession(name, authorized, env),
+      playerSession: await createPlayerSession(name, env) });
   }
   const body = await readEnvelope(request);
   if (!body || typeof body.salt !== 'string' || !/^[A-Za-z0-9_-]{22}$/u.test(body.salt) ||
@@ -91,7 +92,8 @@ async function account(request, env) {
   const result = await db.prepare(`INSERT INTO inkwork_accounts (username, salt, verifier, wrapped_key, arena_owner)
     SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM inkwork_accounts) < ?
     ON CONFLICT(username) DO NOTHING`).bind(name, body.salt, verifier, JSON.stringify(body.wrapped), Number(owner), MAX_PROFILES).run();
-  if (result.meta.changes) return json({ username: name, arenaSession: await createArenaSession(name, owner, env) }, 201);
+  if (result.meta.changes) return json({ username: name, arenaSession: await createArenaSession(name, owner, env),
+    playerSession: await createPlayerSession(name, env) }, 201);
   const exists = await db.prepare('SELECT 1 FROM inkwork_accounts WHERE username = ?').bind(name).first();
   return exists ? json({ error: 'name_taken' }, 409) : json({ error: 'capacity' }, 503);
 }
@@ -138,9 +140,10 @@ async function syncProfile(request, env) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === PROFILE_PATH || path === ACCOUNT_PATH || path === ARENA_PATH) {
+    if (path === PROFILE_PATH || path === ACCOUNT_PATH || path === ARENA_PATH || path === PLAYER_PATH) {
       try {
         if (path === ARENA_PATH) return await arena(request, env);
+        if (path === PLAYER_PATH) return await players(request, env);
         return await (path === PROFILE_PATH ? syncProfile(request, env) : account(request, env));
       } catch {
         return json({ error: 'unavailable' }, 503);
