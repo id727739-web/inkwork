@@ -26,7 +26,7 @@ jobs:
       - name: Prepare the browser app
         run: |
           mkdir public
-          cp index.html styles.css ink.js sync.js app.js freefall-web.js freefall-screen.js phone-fleet-ui.js qrcode.js sql-asm.js Kalam-Regular.woff2 Kalam-LICENSE.txt QRCODE-LICENSE.txt SQLJS-LICENSE.txt .nojekyll public/
+          cp index.html styles.css ink.js sync.js app.js freefall-web.js freefall-voice.js freefall-archive.js freefall-screen.js phone-fleet-ui.js qrcode.js sql-asm.js Kalam-Regular.woff2 Kalam-LICENSE.txt QRCODE-LICENSE.txt SQLJS-LICENSE.txt .nojekyll public/
           cp -R chess public/chess
           cp -R assist public/assist
       - name: Upload the website

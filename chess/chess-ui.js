@@ -2723,9 +2723,16 @@
           if (value != null) database.run('INSERT INTO sections VALUES (?, ?)', [key, JSON.stringify(value)]);
         }
         const stamp = new Date().toISOString().slice(0, 10);
-        downloadFile(new Blob([database.export()], { type: 'application/vnd.sqlite3' }), `inkwork-backup-${stamp}.sqlite`);
+        const name = `inkwork-backup-${stamp}.sqlite`;
+        const bytes = database.export();
+        if (global.InkworkAndroidBridge?.saveBackup) {
+          global.InkworkAndroidBridge.saveBackup(name, bytes);
+        } else {
+          downloadFile(new Blob([bytes], { type: 'application/vnd.sqlite3' }), name);
+        }
         const omitted = site.backupInfo.omitted;
-        this.notify(omitted.length ? 'Device backup downloaded. Unavailable: ' + omitted.join(', ') : 'Full backup downloaded.');
+        this.notify(omitted.length ? 'Backup prepared. Unavailable: ' + omitted.join(', ') :
+          global.InkworkAndroidBridge?.saveBackup ? 'Choose where to save your backup.' : 'Full backup downloaded.');
       } catch (error) {
         this.notify(error.message || 'Could not download the full backup.');
       } finally {
@@ -2751,7 +2758,7 @@
           parsed = JSON.parse(await file.text());
           if (parsed?.type !== 'inkwork-full-backup') throw new Error('Unsupported backup.');
         }
-        if (!confirm('Restore the handwriting studio and chess learning on this device from this backup?')) return;
+        if (!confirm('Restore this device’s handwriting, chess learning, and saved Freefall conversation?')) return;
         this.trainerReady ||= this.trainer.init();
         await this.trainerReady;
         if (parsed.chessBrain) {
@@ -2765,6 +2772,7 @@
           this.profiles.save();
         }
         if (parsed.handwritingStudio) this.siteBackup.restoreHandwriting(parsed.handwritingStudio);
+        if (parsed.freefallHistory) await this.siteBackup.restoreFreefall(parsed.freefallHistory);
         this._refreshStats();
         this._refreshBrainView();
         this._refreshProfileUI();

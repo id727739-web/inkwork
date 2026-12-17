@@ -681,12 +681,18 @@ async function readOnlineChessBackup() {
 
 async function readSiteBackup(requireTower) {
   const handwritingStudio = structuredClone(state);
-  const [chess, tower] = await Promise.allSettled([readOnlineChessBackup(), readTowerBackup()]);
+  const [chess, tower, freefall, phones] = await Promise.allSettled([
+    readOnlineChessBackup(), readTowerBackup(), window.FreefallArchive.read(),
+    window.InkworkPhoneFleet.backup(profileSync.arenaSession())
+  ]);
   const omitted = [];
   if (chess.status === 'rejected') omitted.push('Online chess');
   if (tower.status === 'rejected') omitted.push('Trading Tower');
+  if (freefall.status === 'rejected') omitted.push('Freefall conversation');
+  if (phones.status === 'rejected') omitted.push('Phone history');
   if (requireTower && !tower.value) throw new Error('Could not include your private Tower records. Please retry.');
-  return { handwritingStudio, onlineChess: chess.value, tradingTower: tower.value, backupInfo: { omitted } };
+  return { handwritingStudio, onlineChess: chess.value, tradingTower: tower.value,
+    freefallHistory: freefall.value, phoneFleet: phones.value, backupInfo: { omitted } };
 }
 
 function restoreBackupHandwriting(snapshot) {
@@ -1026,7 +1032,8 @@ $('disconnect-sync').addEventListener('click', () => {
 initializeSync();
 if (window.ChessLabUI && $('chess')) {
   chessLab = new window.ChessLabUI($('chess'), {
-    notify, loadSQLite, siteBackup: { read: readSiteBackup, restoreHandwriting: restoreBackupHandwriting },
+    notify, loadSQLite, siteBackup: { read: readSiteBackup, restoreHandwriting: restoreBackupHandwriting,
+      restoreFreefall: entries => window.FreefallArchive.restore(entries) },
     arenaSession: () => profileSync.arenaSession(),
     arenaSignIn: () => $('sync-dialog').showModal(),
     playerSession: () => profileSync.playerSession(),
@@ -1064,6 +1071,8 @@ if (window.InkworkFreefallUI && $('freefall')) {
     getChessLab: () => chessLab,
     ownerSession: () => profileSync.arenaSession(),
     ownerSignIn: () => $('sync-dialog').showModal(),
+    downloadBackup: () => chessLab._downloadFullBackup(),
+    voiceActive: active => { $('ff-stop-voice').hidden = !active; },
     async onStudioCommand(raw) {
       const low = String(raw || '').toLowerCase().trim();
       if (/\b(?:open|go to|show|switch to)\s+(?:trading|trading\s+tower|tower|kitt)\b/.test(low)) {
@@ -1146,6 +1155,7 @@ if (window.InkworkFreefallUI && $('freefall')) {
     }
   });
   window.InkworkFreefall = freefallWeb;
+  $('ff-stop-voice').addEventListener('click', () => freefallWeb.stopVoice());
 }
 window.addEventListener('inkwork-arena-account', refreshPrivateTower);
 window.addEventListener('focus', refreshPrivateTower);

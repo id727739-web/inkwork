@@ -72,7 +72,22 @@ assert.equal((await (await req('/poll', one.credential, { acks: [{ id: task.id, 
 assert.equal((await (await req('/command', owner, { target: 'all', action: 'speak', value: 'Hello' })).json()).queuedCount, 2);
 assert.equal((await req('/revoke', owner, { deviceId: one.id })).status, 200);
 assert.equal((await req('/poll', one.credential, {})).status, 401);
-assert.equal(database.prepare('SELECT COUNT(*) AS count FROM inkwork_phone_tasks WHERE device_id = ?').get(one.id).count, 0);
+assert.equal(database.prepare('SELECT COUNT(*) AS count FROM inkwork_phone_tasks WHERE device_id = ?').get(one.id).count, 2);
+assert.equal((await req('/backup', one.credential)).status, 401);
+const backup = await (await req('/backup', owner)).json();
+assert.ok(backup.devices.some(device => device.id === one.id && device.status === 'removed'));
+assert.ok(backup.commands.some(command => command.id === task.id && command.delivered === 1));
+assert.ok(!JSON.stringify(backup).includes(one.credential));
+const created = Date.now() - 10;
+const add = database.prepare(`INSERT INTO inkwork_phone_tasks
+  (id,device_id,action,value,created_at,expires_at) VALUES (?,?,'open','chess',?,?)`);
+for (let i = 0; i < 110; i++) add.run(i.toString(16).padStart(32, '0'), two.id, created, created + 90000);
+const firstPage = await (await req('/backup', owner)).json();
+assert.equal(firstPage.commands.length, 100);
+const nextPage = await (await req('/backup?cutoff=' + firstPage.cutoff + '&cursor=' + firstPage.cursor, owner)).json();
+assert.equal(firstPage.commands.length + nextPage.commands.length, 113);
+assert.equal(new Set(firstPage.commands.concat(nextPage.commands).map(command => command.id)).size, 113);
+assert.equal(nextPage.cursor, null);
 const expiring = await (await req('/invite', owner, { label: 'Expiry test' })).json();
 database.prepare('UPDATE inkwork_phone_devices SET pairing_expires = 0 WHERE label = ?').run('Expiry test');
 assert.equal((await req('/pair', null, { code: expiring.code })).status, 404);

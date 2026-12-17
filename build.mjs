@@ -30,6 +30,8 @@ const files = {
   'freefall-screen.js': 'text/javascript; charset=utf-8',
   'phone-fleet-ui.js': 'text/javascript; charset=utf-8',
   'assist/icons/emblem.png': 'image/png',
+  'freefall-voice.js': 'text/javascript; charset=utf-8',
+  'freefall-archive.js': 'text/javascript; charset=utf-8',
   'freefall-web.js': 'text/javascript; charset=utf-8',
   'chess/pretrained-brain.json': 'application/json; charset=utf-8',
   'chess/stockfish.js': 'text/javascript; charset=utf-8',

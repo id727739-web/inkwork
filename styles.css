@@ -401,3 +401,7 @@ svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColo
 .ff-fleet ul { padding: 0; list-style: none; }
 .ff-fleet li { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 6px 0; }
 .ff-fleet [hidden], .ff-ai-box [hidden], #tower-tab[hidden] { display: none !important; }
+
+.ff-live-transcript { min-height: 1.4em; margin: 4px 0 8px; color: #a4d5e6; }
+#ff-stop-voice[hidden] { display: none; }
+#ff-stop-voice:not([hidden]) { color: #a52234; }

@@ -1,0 +1,15 @@
+[Unit]
+Description=Inkwork Android phone %i
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/inkwork-phone-vm run %i
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+KillSignal=SIGTERM
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -15,21 +15,36 @@
   function load(name) {
     try { return JSON.parse(localStorage.getItem(name)); } catch { return null; }
   }
-  async function call(path, secret, body) {
+  async function call(path, secret, body, signal) {
     const headers = {};
     if (secret) headers.Authorization = 'Bearer ' + secret;
     if (body) headers['Content-Type'] = 'application/json';
+    const deadline = AbortSignal.timeout(8000);
     const response = await fetch(base + path, { method: body ? 'POST' : 'GET', headers,
-      cache: 'no-store', credentials: 'omit', body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+      cache: 'no-store', credentials: 'omit', body: body && JSON.stringify(body), signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(errors[data.error] || 'Phone relay is unavailable.'), { status: response.status });
     return data;
   }
 
   class InkworkPhoneFleet {
-    constructor(root, { ownerSession, signIn, speech }) {
+    static async backup(session) {
+      if (!session) return null;
+      const archive = { devices: [], commands: [] };
+      let query = '';
+      for (;;) {
+        const page = await call('/backup' + query, session);
+        archive.commands.push(...page.commands);
+        if (page.devices) archive.devices = page.devices;
+        if (!page.cursor) return archive;
+        query = '?cutoff=' + page.cutoff + '&cursor=' + encodeURIComponent(page.cursor);
+      }
+    }
+
+    constructor(root, { ownerSession, signIn, speech, plan }) {
       this.root = root;
       this.ownerSession = ownerSession;
+      this.plan = plan;
       this.device = load(key);
       this.acks = load(ackKey) || [];
       this.generation = 0;
@@ -101,7 +116,7 @@
       this.q('send').onsubmit = this.submit(() => this.send(this.q('target').value, this.q('command').value));
       this.q('speech').onclick = () => {
         const target = this.q('target').value;
-        if (target) speech(command => this.send(target, command).catch(error => this.status(error.message)));
+        if (target) speech((command, signal) => this.send(target, command, signal).catch(error => { if (!signal?.aborted) this.status(error.message); }));
         else this.status('Choose an online device first.');
       };
       this.q('section').ontoggle = () => this.refresh();
@@ -199,18 +214,23 @@
       if (Array.from(target.options).some(option => option.value === selected)) target.value = selected;
     }
 
-    async send(target, raw) {
+    async send(target, raw, signal) {
       const text = String(raw || '').trim().replace(/^(?:(?:please|can you|hey freefall)[, ]+)+/iu, '');
       const open = text.toLowerCase().match(/^(?:open|show|switch to|go to|bring up)\s+(?:the\s+)?(.+?)[.!?]*$/u);
       const say = text.match(/^(?:say|speak|read out|read aloud)\s+(.+)$/iu);
       let action;
       if (open && Object.hasOwn(views, open[1])) action = { action: 'open', value: views[open[1]] };
       if (say) action = { action: 'speak', value: say[1] };
+      if (target && !action && this.plan) {
+        this.status('Interpreting your phone command.');
+        action = await this.plan(text, signal);
+      }
+      if (signal?.aborted) return;
       if (!target || !action) {
         this.status('Choose a phone and say “open Chess” or “say” followed by your message.');
         return;
       }
-      const result = await call('/command', this.ownerSession(), { target, ...action });
+      const result = await call('/command', this.ownerSession(), { target, ...action }, signal);
       this.status('Sent to ' + result.queuedCount + (result.queuedCount === 1 ? ' phone.' : ' phones.'));
       this.q('command').value = '';
       this.refresh();
@@ -234,7 +254,7 @@
     async poll() {
       this.polling = true;
       const generation = this.generation;
-      let delay = 2800;
+      let delay = Date.now() - (this.lastTaskAt || 0) < 30000 ? 850 : 2800;
       try {
         const sent = this.acks.slice();
         const result = await call('/poll', this.device.credential, { acks: sent });
@@ -245,7 +265,7 @@
           this.acks.push(prior || { id: task.id, ok: this.apply(task) });
         }
         localStorage.setItem(ackKey, JSON.stringify(this.acks));
-        if (this.acks.length) delay = 250;
+        if (this.acks.length) { this.lastTaskAt = Date.now(); delay = 250; }
       } catch (error) {
         if (generation !== this.generation) return;
         if (error.status === 401) this.forget('This device was removed. Pair it again to reconnect.');

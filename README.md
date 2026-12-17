@@ -15,9 +15,11 @@ A completely self-contained, portable suite ready for **GitHub Pages**, local Wi
 
 ## Freefall screen questions and paired Android devices
 
-- Open [Freefall](https://inkwork.psacard.online/#freefall) and expand **AI model and screen context**. Select Gemini, OpenAI, or OpenRouter and enter a session API key. Capture a window or attach a screenshot, then ask a question by voice or text. The model receives one image with the question. Local Inkwork commands need no API key.
+- Open [Freefall](https://inkwork.psacard.online/#freefall) and expand **AI model and screen context**. Select Gemini, OpenAI, OpenRouter, or Claude and enter a session API key. Capture a window or attach a screenshot, then ask a question by voice or text. The model receives one image with the question. Local Inkwork commands need no API key.
 - Sign in as JamesHimself in **Sync**, then open **Freefall → Android phones** and create a pairing link for each device. Open the link in a phone browser or paste the one-time code into the [Inkwork Phone Relay APK](https://id727739-web.github.io/inkwork/assist/downloads/InkworkPhoneRelay.apk). Keep Inkwork visible on each receiving device.
 - Pick a device or **All online phones**. Try “open Chess” or “say dinner is ready” with **Send** or **Speak & send**. Remove devices from the controller to revoke their access. The relay uses the hosted Inkwork backend so the phones can be on different networks.
+
+Use **Start live voice** once for successive commands. Say “stop” to interrupt work or “stop listening” to close the microphone. From Freefall, **Download all data** includes the saved conversation and, for the fleet owner, the phone roster and command history. See [the Claude-ready Android VM setup](cloud-android/README.md) to run persistent virtual phones on your own KVM-enabled Linux host.
 
 ## Run Locally or Transfer to a Second PC
 1. Copy the entire `Inkwork` folder to your second PC.

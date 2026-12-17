@@ -22,6 +22,8 @@
   <script defer src="chess/chess-ui.js"></script>
   <script defer src="freefall-screen.js"></script>
   <script defer src="phone-fleet-ui.js"></script>
+  <script defer src="freefall-voice.js"></script>
+  <script defer src="freefall-archive.js"></script>
   <script defer src="freefall-web.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -67,6 +69,7 @@
         <a id="tower-tab" hidden href="#trading-tower" class="tower-tab-link"><svg><use href="#i-tower"/></svg><span>Trading Tower</span></a>
       </nav>
       <div class="header-actions">
+        <button type="button" class="button secondary" id="ff-stop-voice" hidden>Stop mic</button>
         <button type="button" class="button secondary sync-button" id="device-sync" title="Device sync" aria-label="Device sync"><svg><use href="#i-sync"/></svg><span>Sync</span></button>
         <div class="export-wrap" id="export-wrap">
           <button type="button" class="button primary export-button" id="export-button" aria-expanded="false" aria-controls="export-options"><svg><use href="#i-download"/></svg><span>Export</span><svg class="export-chevron"><use href="#i-down"/></svg></button>

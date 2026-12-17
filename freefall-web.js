@@ -22,10 +22,14 @@
       this.legalTargets = [];
       this.arrow = null;
       this.trainingPinned = false;
-      this.logs = [];
+      this.voiceQueue = [];
       this._pollTimer = null;
-      this._recognition = null;
-      this._listening = false;
+      this.voice = new global.FreefallVoiceSession({
+        final: text => this._queueSpeech(text),
+        interim: text => { this.root.querySelector('#ff-live-transcript').textContent = text; },
+        state: text => this._voiceState(text),
+        interrupt: () => this._stopSpeaking()
+      });
     }
 
     _lab() {
@@ -53,7 +57,7 @@
               <img src="assist/icons/emblem.png" alt="Freefall" class="ff-emblem">
               <div>
                 <h1>Freefall</h1>
-                <p>Ask about a shared screen, control Inkwork by voice, or send an action to your paired Android phones.</p>
+                <p>Start live voice once to control your coach board or a paired phone while you speak.</p>
               </div>
             </div>
             <div class="ff-hero-badges">
@@ -72,9 +76,10 @@
               <div class="ff-input-row">
                 <input id="ff-web-input" type="text" placeholder="Tell Freefall anything: e.g. 'play best move', 'knight to f3', 'start training', 'train 10 games', 'play magnus'…" autocomplete="off">
                 <button type="button" class="button primary" id="ff-web-run">Run</button>
-                <button type="button" class="button secondary ff-mic-btn" id="ff-web-mic" title="Speak a command">🎙 Speak</button>
+                <button type="button" class="button secondary ff-mic-btn" id="ff-web-mic" aria-pressed="false" title="Start or stop live voice">Start live voice</button>
               </div>
 
+              <p id="ff-live-transcript" class="ff-live-transcript" aria-label="Live transcript"></p>
               <div class="ff-chips" id="ff-web-chips">
                 <button type="button" class="ff-chip" data-cmd="play best move">▶ Play best move</button>
                 <button type="button" class="ff-chip" data-cmd="analyze">🔍 Analyze</button>
@@ -101,6 +106,7 @@
                       <option value="gemini">Google Gemini (needs API key)</option>
                       <option value="openai">OpenAI (needs API key)</option>
                       <option value="openrouter">OpenRouter (needs API key)</option>
+                      <option value="claude">Claude (needs Anthropic API key)</option>
                     </select>
                   </label>
                   <label>API Key (session only)
@@ -125,7 +131,8 @@
 
               <div class="ff-log-head">
                 <strong>Activity Log</strong>
-                <button type="button" class="text-button" id="ff-web-clear-log">Clear</button>
+                <button type="button" class="text-button" id="ff-web-backup">Download all data</button>
+                <button type="button" class="text-button" id="ff-web-clear-log">Clear history</button>
               </div>
               <div class="ff-log" id="ff-web-log" aria-live="polite"></div>
             </div>
@@ -188,10 +195,16 @@
       `;
 
       this._bindEvents();
+      global.FreefallArchive.latest(40).then(entries => {
+        for (const entry of entries.reverse()) this._renderLog(entry.kind, entry.text, entry.at, true);
+      }).catch(() => this._setStatus('Saved conversation is unavailable', false));
+      addEventListener('pagehide', () => this.stopVoice());
+      document.addEventListener('visibilitychange', () => { if (document.hidden && this.voice.active) this.stopVoice(); });
       if (global.InkworkPhoneFleet) {
         this.fleet = new global.InkworkPhoneFleet(this.root.querySelector('#ff-phone-fleet'), {
           ownerSession: this.deps.ownerSession, signIn: this.deps.ownerSignIn,
-          speech: callback => this.startVoice(callback)
+          speech: callback => this.startVoice(callback),
+          plan: (command, signal) => this._planPhone(command, signal)
         });
       }
       this._log('system', 'Freefall ready. Speak or type any chess, training, or studio command.');
@@ -239,9 +252,18 @@
         if (this.proposedView) location.hash = '#' + this.proposedView;
         this._showProposal(null);
       });
-      q('ff-web-clear-log').addEventListener('click', () => {
-        this.logs = [];
-        q('ff-web-log').replaceChildren();
+      q('ff-web-backup').addEventListener('click', async () => {
+        const button = q('ff-web-backup');
+        button.disabled = true;
+        try { await this.deps.downloadBackup(); }
+        finally { button.disabled = false; }
+      });
+      q('ff-web-clear-log').addEventListener('click', async () => {
+        if (!confirm('Delete the saved Freefall conversation on this device?')) return;
+        try {
+          await global.FreefallArchive.clear();
+          q('ff-web-log').replaceChildren();
+        } catch { this._setStatus('Could not clear the conversation', false); }
       });
       for (const chip of this.root.querySelectorAll('#ff-web-chips [data-cmd]')) {
         chip.addEventListener('click', () => {
@@ -287,14 +309,23 @@
     }
 
     _log(kind, text) {
+      const entry = { kind, text: String(text), at: Date.now() };
+      this._renderLog(entry.kind, entry.text, entry.at);
+      if (kind === 'user' || kind === 'agent') {
+        global.FreefallArchive.add(entry).catch(() => this._setStatus('Could not save this conversation entry', false));
+      }
+    }
+
+    _renderLog(kind, text, at, historical = false) {
       const box = this.root?.querySelector('#ff-web-log');
-      if (!box) return;
+      if (!box || historical && box.children.length >= 40) return;
       const item = document.createElement('div');
       item.className = 'ff-log-item ff-log-' + kind;
-      const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const stamp = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       item.innerHTML = `<span class="ff-log-time">${stamp}</span><span class="ff-log-text"></span>`;
       item.querySelector('.ff-log-text').textContent = text;
-      box.prepend(item);
+      if (historical) box.append(item);
+      else box.prepend(item);
       while (box.children.length > 40) box.lastElementChild.remove();
     }
 
@@ -378,6 +409,7 @@
       const ttsOn = !!this.root?.querySelector('#ff-web-tts')?.checked;
       if (!ttsOn || !text) return;
       const clean = String(text).replace(/[·→]/g, ' ').slice(0, 220);
+      this.lastSpoken = { text: clean.toLowerCase(), until: Date.now() + 12000 };
       if (global.InkworkAndroidBridge && typeof global.InkworkAndroidBridge.speak === 'function') {
         try { global.InkworkAndroidBridge.speak(clean); return; } catch {}
       }
@@ -398,11 +430,11 @@
       return text;
     }
 
-    async _runQuickTrainingBatch(lab, count) {
+    async _runQuickTrainingBatch(lab, count, signal) {
       const n = Math.max(1, Math.min(100, count));
       let played = 0;
       const startGames = lab.trainer.brain.gamesTrained;
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n && !signal?.aborted; i++) {
         const g = lab.trainer._createGameSlot();
         let plies = 0;
         while (!g.chess.isGameOver() && plies < 90) {
@@ -418,6 +450,7 @@
         if (g.chess.isCheckmate()) resW = g.chess.turn() === 'w' ? -1 : 1;
         lab.trainer.brain.learnFromGame(g.trajectory, resW, g.white.id, g.black.id, g.chess.history().slice(0, 10));
         played++;
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
       await lab.trainer.saveToStorage();
       lab._refreshStats?.();
@@ -452,7 +485,16 @@
       if (view) button.closest('details').open = true;
     }
 
-    async _answerModel(command) {
+    async _planPhone(command, signal) {
+      const provider = this.root.querySelector('#ff-web-provider').value;
+      const key = this.root.querySelector('#ff-web-apikey').value.trim();
+      if (provider === 'local' || !key || signal?.aborted) return null;
+      const result = await global.FreefallScreen.ask({ provider, key, command: command.slice(0, 1200),
+        context: 'One paired Inkwork phone selected by its owner.', signal, phoneMode: true });
+      return result.phoneAction;
+    }
+
+    async _answerModel(command, signal) {
       if (this.modelBusy) return this._reply('Freefall is already answering a question.', 'Working');
       const provider = this.root.querySelector('#ff-web-provider').value;
       const key = this.root.querySelector('#ff-web-apikey').value.trim();
@@ -468,16 +510,18 @@
         const labels = Array.from(document.querySelectorAll('.tabs a')).filter(link => link.getClientRects().length)
           .map(link => link.textContent.trim()).join(', ');
         const answer = await global.FreefallScreen.ask({ provider, key, command: command.slice(0, 2000),
-          context: 'Inkwork tabs available here: ' + labels, image });
+          context: 'Inkwork tabs available here: ' + labels, image, signal });
+        if (signal?.aborted) return;
         if (image && image === this.screenAttachment) this._setAttachment(null);
         this._showProposal(answer.navigate);
         return this._reply(answer.message, answer.navigate ? 'Action ready to review' : 'Ready');
       } catch (error) {
+        if (signal?.aborted) return;
         return this._reply(error.name === 'TimeoutError' ? 'The model timed out. Try again.' : error.message, 'Model unavailable', false);
       } finally { this.modelBusy = false; }
     }
 
-    async runCommand(raw) {
+    async runCommand(raw, { spoken = false, signal } = {}) {
       const cmd = String(raw || '').trim();
       if (!cmd) return;
       this._log('user', cmd);
@@ -488,9 +532,21 @@
         .replace(/^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can\s+you\s+)+/, '').trim();
       if (this.screenAttachment || /^(?:what|where|why|how|which|who|when|describe|explain|tell me|can i)\b/u.test(low) &&
           !/^(?:what can you do|what'?s the best move|who is winning)\b/u.test(low)) {
-        return this._answerModel(cmd);
+        return this._answerModel(cmd, signal);
       }
       const lab = await this._ensureLabMounted();
+      if (signal?.aborted) return;
+      if (spoken && lab?.botThinking &&
+          /^(?:(?:play|move|capture|take|castle)\b|[a-h][1-8]|[kqrbn][a-h][1-8]|pawn\b|knight\b|bishop\b|rook\b|queen\b|king\b)/iu.test(low)) {
+        this._setStatus('Waiting for the coach');
+        const deadline = Date.now() + 8000;
+        while (lab.botThinking && !signal?.aborted && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 75));
+        }
+        if (signal?.aborted) return;
+        if (lab.botThinking) return this._reply('The coach is still thinking. Repeat the move when it is your turn.', 'Coach thinking');
+      }
+
 
       if (low === 'help' || low === 'commands' || low.includes('what can you do')) {
         return this._reply(
@@ -504,7 +560,8 @@
       if (trainBatchMatch && lab) {
         const count = Number(trainBatchMatch[1]);
         this._setStatus(`Training ${count} games…`);
-        const msg = await this._runQuickTrainingBatch(lab, count);
+        const msg = await this._runQuickTrainingBatch(lab, count, signal);
+        if (signal?.aborted) return;
         return this._reply(msg, 'Training complete');
       }
 
@@ -689,64 +746,87 @@
         }
       }
 
-      return this._answerModel(cmd);
+      return this._answerModel(cmd, signal);
+    }
+
+    _voiceState(message) {
+      const active = this.voice.active;
+      const mic = this.root.querySelector('#ff-web-mic');
+      mic.textContent = active ? 'Stop listening' : 'Start live voice';
+      mic.setAttribute('aria-pressed', String(active));
+      this.deps.voiceActive?.(active);
+      this._setStatus(message || 'Ready', active || !message);
     }
 
     receiveSpeech(transcript) {
-      const text = String(transcript || '').trim();
-      clearTimeout(this.speechReceiverTimer);
-      const receiver = this.speechReceiver;
-      this.speechReceiver = null;
-      if (!text) return;
-      if (receiver) return receiver(text);
-      const input = this.root?.querySelector('#ff-web-input');
-      if (input) input.value = text;
-      return this.runCommand(text);
+      if (this.voice.active) return this.voice.nativeEvent('final', transcript);
+      return this._queueSpeech(transcript);
     }
 
+    receiveNativeVoice(kind, text) { this.voice.nativeEvent(kind, text); }
+
     startVoice(receiver) {
-      const mic = this.root?.querySelector('#ff-web-mic');
-      if (this._listening && this._recognition) {
-        this._recognition.stop();
+      if (this.voice.active) {
+        this.stopVoice();
         return;
       }
       this.speechReceiver = receiver;
-      clearTimeout(this.speechReceiverTimer);
-      this.speechReceiverTimer = setTimeout(() => { this.speechReceiver = null; }, 25000);
-      if (global.InkworkAndroidBridge?.startSpeech) {
-        global.InkworkAndroidBridge.startSpeech();
-        this._setStatus('Listening');
+      this._stopSpeaking();
+      this.voice.start();
+    }
+
+    stopVoice() {
+      this.voiceQueue.length = 0;
+      this.runningVoice?.abort();
+      this.voice.stop();
+      this.speechReceiver = null;
+    }
+
+    _stopSpeaking() {
+      global.speechSynthesis?.cancel();
+      global.InkworkAndroidBridge?.stopSpeaking?.();
+    }
+
+    _queueSpeech(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return;
+      const control = text.toLowerCase().replace(/[.!?]+$/u, '').trim();
+      if (/^(?:please )?(?:stop|cancel|stop listening|stop voice)$/u.test(control)) {
+        this.voiceQueue.length = 0;
+        this.runningVoice?.abort();
+        this._stopSpeaking();
+        this._lab()?._stopAutoPlay();
+        if (control.endsWith('listening') || control.endsWith('voice')) this.stopVoice();
+        this._setStatus(this.voice.active ? 'Listening' : 'Voice stopped');
         return;
       }
-      const Recognition = global.SpeechRecognition || global.webkitSpeechRecognition;
-      if (!Recognition) {
-        this._setStatus('Speech unavailable here. Type your command instead.', false);
-        return;
+      const echo = this.lastSpoken;
+      if (echo && Date.now() < echo.until && control.length >= 8 && echo.text.includes(control)) return;
+      const receiver = this.speechReceiver;
+      const parts = text.split(/\s*[,;]?\s*\b(?:and then|then)\b\s*/iu);
+      const boardSequence = !receiver && parts.length > 1 && parts.every(part =>
+        /^(?:play\b|move\b|castle\b|undo\b|flip\b|pawn\b|knight\b|bishop\b|rook\b|queen\b|king\b|[kqrbn]?[a-h][1-8])/iu.test(part));
+      for (const phrase of boardSequence ? parts : [text]) this.voiceQueue.push({ text: phrase, receiver });
+      this._drainVoice();
+    }
+
+    async _drainVoice() {
+      if (this.runningVoice) return;
+      while (this.voiceQueue.length) {
+        const { text, receiver } = this.voiceQueue.shift();
+        const controller = new AbortController();
+        this.runningVoice = controller;
+        try {
+          if (receiver) {
+            this._log('user', text);
+            await receiver(text, controller.signal);
+          } else {
+            await this.runCommand(text, { spoken: true, signal: controller.signal });
+          }
+        } catch (error) {
+          if (!controller.signal.aborted) this._reply(error.message, 'Command could not finish', false);
+        } finally { this.runningVoice = null; }
       }
-      const rec = new Recognition();
-      rec.lang = navigator.language || 'en-US';
-      rec.interimResults = true;
-      this._recognition = rec;
-      this._listening = true;
-      if (mic) mic.textContent = 'Listening';
-      this._setStatus('Listening');
-      rec.onresult = event => {
-        const results = Array.from(event.results);
-        const transcript = results.map(result => result[0]?.transcript || '').join(' ');
-        if (!receiver) this.root.querySelector('#ff-web-input').value = transcript;
-        if (results.length && results.every(result => result.isFinal) && transcript) {
-          rec.onresult = null;
-          this.receiveSpeech(transcript);
-        }
-      };
-      rec.onerror = event => this._setStatus('Mic error: ' + (event.error || 'failed'), false);
-      rec.onend = () => {
-        this._listening = false;
-        this.speechReceiver = null;
-        if (mic) mic.textContent = 'Speak';
-      };
-      try { rec.start(); }
-      catch (error) { rec.onend(); this._setStatus(error.message, false); }
     }
 
     _handleBoardClick(sq) {

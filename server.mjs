@@ -28,7 +28,7 @@ const MIME = {
 const publicFiles = new Set([
   'index.html', 'app.js', 'ink.js', 'sync.js', 'qrcode.js', 'sql-asm.js', 'Kalam-Regular.woff2',
   'Kalam-LICENSE.txt', 'QRCODE-LICENSE.txt', 'SQLJS-LICENSE.txt', 'styles.css',
-  'freefall-web.js', 'freefall-screen.js', 'phone-fleet-ui.js'
+  'freefall-web.js', 'freefall-voice.js', 'freefall-archive.js', 'freefall-screen.js', 'phone-fleet-ui.js'
 ]);
 const localTowerFiles = new Set(['trading-tower.js', 'trading-tower.css']);
 

@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.webkit.PermissionRequest
@@ -34,6 +35,8 @@ import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import java.io.File
+import java.io.OutputStream
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -63,6 +66,33 @@ class MainActivity : AppCompatActivity() {
     private var ttsReady = false
     private var pendingWebPermission: PermissionRequest? = null
     private var screenshotCallback: ValueCallback<Array<Uri>>? = null
+    private val liveSpeech by lazy { FreefallLiveSpeech(this, ::deliverLiveSpeech) }
+    private var backupFile: File? = null
+    private var backupStream: OutputStream? = null
+    private var backupExpected = 0
+    private var backupWritten = 0
+    private var choosingBackup = false
+    private val backupPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.sqlite3")
+    ) { uri ->
+        choosingBackup = false
+        val file = backupFile
+        backupFile = null
+        if (file != null && uri != null) {
+            Thread {
+                val saved = runCatching {
+                    val destination = contentResolver.openOutputStream(uri) ?: error("No destination")
+                    destination.use { out -> file.inputStream().use { input -> input.copyTo(out) } }
+                }.isSuccess
+                file.delete()
+                runOnUiThread { Toast.makeText(this, if (saved) "Backup saved" else "Backup could not be saved", Toast.LENGTH_SHORT).show() }
+            }.start()
+        } else file?.delete()
+    }
+    private val liveAudioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && trustedPage(webView.url)) liveSpeech.start()
+        else deliverLiveSpeech("stopped", "Microphone permission is required.")
+    }
     private val trustedOrigins = setOf("https://inkwork.psacard.online", "https://id727739-web.github.io")
     private val screenshotPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         screenshotCallback?.onReceiveValue(uri?.let { arrayOf(it) })
@@ -232,6 +262,10 @@ class MainActivity : AppCompatActivity() {
                 val payload = try { JSONObject(message.data ?: "") } catch (_: Exception) { return@addWebMessageListener }
                 when (payload.optString("action")) {
                     "listen" -> triggerVoiceInput()
+                    "start-live" -> startLiveSpeech()
+                    "stop-live" -> liveSpeech.stop()
+                    "stop-speaking" -> tts?.stop()
+                    "backup-begin", "backup-part", "backup-end" -> receiveBackup(payload)
                     "speak" -> {
                         val text = payload.optString("text").take(300)
                         if (ttsReady && text.isNotBlank()) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "inkwork_ff")
@@ -292,6 +326,7 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (liveSpeech.active) liveSpeech.stop()
                 statusLabel.text = "♞ Loading GitHub…"
             }
 
@@ -301,7 +336,19 @@ class MainActivity : AppCompatActivity() {
                 if (trustedPage(url)) view?.evaluateJavascript(
                     """if (window.InkworkNativeSpeech) window.InkworkAndroidBridge = {
                        startSpeech: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'listen'})),
-                       speak: text => InkworkNativeSpeech.postMessage(JSON.stringify({action:'speak', text}))
+                       startLiveSpeech: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'start-live'})),
+                       stopLiveSpeech: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'stop-live'})),
+                       stopSpeaking: () => InkworkNativeSpeech.postMessage(JSON.stringify({action:'stop-speaking'})),
+                       speak: text => InkworkNativeSpeech.postMessage(JSON.stringify({action:'speak', text})),
+                       saveBackup(name, bytes) {
+                         if (bytes.length > 64 * 1024 * 1024) throw Error('Open Inkwork in your browser to save backups larger than 64 MB.');
+                         const post = data => InkworkNativeSpeech.postMessage(JSON.stringify(data));
+                         post({action:'backup-begin', size:bytes.length});
+                         for (let i = 0; i < bytes.length; i += 24000) {
+                           post({action:'backup-part', data:btoa(String.fromCharCode(...bytes.subarray(i, i + 24000)))});
+                         }
+                         post({action:'backup-end', name});
+                       }
                        };""", null
                 )
             }
@@ -395,6 +442,66 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun startLiveSpeech() {
+        if (!trustedPage(webView.url)) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            liveSpeech.start()
+        } else liveAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun deliverLiveSpeech(kind: String, text: String) {
+        if (!::webView.isInitialized || !trustedPage(webView.url)) return
+        val event = JSONObject.quote(kind)
+        val message = JSONObject.quote(text)
+        webView.evaluateJavascript("window.InkworkFreefall?.receiveNativeVoice($event,$message)", null)
+    }
+
+    private fun clearBackup() {
+        runCatching { backupStream?.close() }
+        backupStream = null
+        backupFile?.delete()
+        backupFile = null
+    }
+
+    private fun receiveBackup(payload: JSONObject) {
+        if (choosingBackup) return
+        try {
+            when (payload.optString("action")) {
+                "backup-begin" -> {
+                    clearBackup()
+                    backupExpected = payload.optInt("size")
+                    require(backupExpected in 1..64 * 1024 * 1024)
+                    backupWritten = 0
+                    backupFile = File.createTempFile("inkwork-", ".sqlite", cacheDir)
+                    backupStream = backupFile?.outputStream()?.buffered()
+                }
+                "backup-part" -> {
+                    val stream = backupStream ?: return
+                    val encoded = payload.optString("data")
+                    require(encoded.length <= 32000)
+                    val chunk = Base64.decode(encoded, Base64.NO_WRAP)
+                    backupWritten += chunk.size
+                    require(backupWritten <= backupExpected)
+                    stream.write(chunk)
+                }
+                "backup-end" -> {
+                    val stream = backupStream ?: return
+                    require(backupWritten == backupExpected)
+                    val name = payload.optString("name")
+                    require(Regex("inkwork-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]sqlite").matches(name))
+                    stream.close()
+                    backupStream = null
+                    choosingBackup = true
+                    backupPicker.launch(name)
+                }
+            }
+        } catch (_: Exception) {
+            choosingBackup = false
+            clearBackup()
+            Toast.makeText(this, "Backup could not be prepared", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun triggerVoiceInput() {
         val hasAudio = ContextCompat.checkSelfPermission(
             this,
@@ -465,7 +572,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        liveSpeech.stop()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        if (!choosingBackup) clearBackup()
         tts?.stop()
         tts?.shutdown()
         tts = null
