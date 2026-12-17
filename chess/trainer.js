@@ -146,7 +146,13 @@
     }
 
     async init() {
-      const saved = await this.loadFromStorage();
+      let saved = await this.loadFromStorage();
+      if (!saved && global.location && global.location.protocol !== 'file:') {
+        try {
+          const res = await fetch('chess/pretrained-brain.json', { cache: 'no-store' });
+          if (res.ok) saved = await res.json();
+        } catch {}
+      }
       if (saved) this.brain.loadJSON(saved);
       if (this.stockfish.supported) this.stockfish.init();
       this.setConcurrency(this.targetCount);

@@ -24,6 +24,7 @@ const files = {
   'chess/trainer.js': 'text/javascript; charset=utf-8',
   'chess/features.js': 'text/javascript; charset=utf-8',
   'chess/chess-ui.js': 'text/javascript; charset=utf-8',
+  'chess/pretrained-brain.json': 'application/json; charset=utf-8',
   'chess/stockfish.js': 'text/javascript; charset=utf-8',
   'chess/stockfish.wasm': 'application/wasm',
   'chess/assets/chess-emblem.jpg': 'image/jpeg',
