@@ -198,6 +198,7 @@
         pieceSvg, session: this.arenaSession, signIn: this.arenaSignIn
       });
       this._bindEvents();
+      document.addEventListener('visibilitychange', () => this.show());
       this.trainer.setSuspended(true);
       await this.trainer.init();
       this.trainer.onUpdate(dirtyIds => this._onTrainerUpdate(dirtyIds));
@@ -215,7 +216,9 @@
     show() {
       if (!this.online) return;
       this.online.setActive(!this.root.hidden && this.subtab === 'online');
-      this.trainer.setSuspended(this.root.hidden || !['arena', 'brain'].includes(this.subtab));
+      this.trainer.lowPriority = !['arena', 'brain'].includes(this.subtab);
+      this.trainer.setSuspended(this.root.hidden || document.hidden);
+      this._refreshStats();
     }
 
     hide() { this.show(); }
@@ -747,8 +750,9 @@
               <div class="cs-topbar" style="margin-bottom:12px;">
                 <div>
                   <h1>Inkwork Chess Account</h1>
-                  <p>Create or switch local player profiles, track ratings per time control, and review your game archive.</p>
+                  <p>Sign in for online services. Local player profiles keep the ratings and game archive on this device.</p>
                 </div>
+                <button type="button" class="cs-btn green" id="open-inkwork-account">Sign in or create an account</button>
               </div>
               <div class="cs-brain-grid">
                 <div class="cs-card" style="display:grid;gap:11px;align-content:start;">
@@ -814,13 +818,14 @@
         const on = this.trainer.running;
         q('arena-toggle-text').textContent = on ? 'Pause' : 'Resume';
         q('arena-dot').classList.toggle('paused', !on);
-        q('sb-status').textContent = on ? 'Training Live' : 'Paused';
+        q('sb-status').textContent = on ? 'Local training on' : 'Local training paused';
         q('sb-status').style.color = on ? 'var(--cs-green)' : '#fbbf24';
         const sbBtn = q('sb-train-toggle');
         if (sbBtn) {
-          sbBtn.textContent = on ? '⏸ Stop Training' : '▶ Start Training';
+          sbBtn.textContent = on ? 'Pause local training' : 'Resume local training';
           sbBtn.className = on ? 'cs-btn danger' : 'cs-btn green';
         }
+        this._refreshStats();
       };
 
       for (const btn of this.root.querySelectorAll('.cs-nav-btn')) {
@@ -828,6 +833,8 @@
       }
       this.root.querySelector('[data-goto="profile"]').addEventListener('click', () => switchTab('profile'));
       q('open-cloud-room').addEventListener('click', () => switchTab('online'));
+      q('open-inkwork-account').addEventListener('click', this.arenaSignIn);
+      syncTrainingButtons();
 
       q('cs-board-theme').addEventListener('change', e => {
         this.boardTheme = e.target.value;
@@ -1839,7 +1846,7 @@
     }
 
     _onTrainerUpdate(dirtyIds) {
-      this._refreshStats();
+      if (Date.now() - (this._lastStatsAt || 0) >= 300) this._refreshStats();
       if (this.subtab === 'brain' && this.trainer.brain.gamesTrained % 2 === 0) this._refreshBrainView();
       if (this.subtab !== 'arena') return;
 
@@ -1912,20 +1919,22 @@
     }
 
     _refreshStats() {
+      this._lastStatsAt = Date.now();
       const b = this.trainer.brain;
       const q = id => this.root.querySelector('#' + id);
       q('cs-games').textContent = b.gamesTrained.toLocaleString();
       q('sb-games').textContent = b.gamesTrained.toLocaleString();
       q('cs-gps').textContent = this.trainer.gamesPerSec.toFixed(1) + ' games/s';
       q('cs-plies').textContent = b.pliesLearned.toLocaleString();
-      q('cs-mps').textContent = Math.round(this.trainer.movesPerSec) + ' moves/s';
+      q('cs-mps').textContent = !this.trainer.running ? 'Training paused' :
+        this.trainer.suspended ? 'Waiting for Chess Lab' : Math.round(this.trainer.movesPerSec) + ' moves/s';
       q('cs-elo').textContent = String(Math.round(b.elo));
       q('sb-elo').textContent = String(Math.round(b.elo));
       q('cs-gen').textContent = 'Gen ' + b.generation;
       q('cs-loss').textContent = b.lossEma.toFixed(3);
       q('cs-book').textContent = Object.keys(b.openingBook).length.toLocaleString() + ' book nodes';
-      q('cs-sf').textContent = this.trainer.stockfish.supported ? 'Stockfish WASM + Neural' : 'Pure JS + Neural';
-      q('cs-sf-sub').textContent = this.trainer.stockfish.supported ? `${b.teacherDistillCount.toLocaleString()} distilled` : 'Active';
+      q('cs-sf').textContent = this.trainer.stockfish.ready ? 'Stockfish + Neural' : 'Local engine';
+      q('cs-sf-sub').textContent = this.trainer.stockfish.ready ? `WASM · ${b.teacherDistillCount.toLocaleString()} distilled` : 'Neural training';
     }
 
     _refreshBrainView() {

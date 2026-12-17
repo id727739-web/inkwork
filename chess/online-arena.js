@@ -10,6 +10,10 @@
       this.session = session;
       this.signIn = signIn;
       this.room = 'arena';
+      try {
+        const savedRoom = localStorage.getItem('inkwork.arena.last-room');
+        if (roomPattern.test(savedRoom || '')) this.room = savedRoom;
+      } catch {}
       this.active = false;
       this.epoch = 0;
       this.pieces = new Map();
@@ -99,6 +103,7 @@
         this.enter(id);
       });
       this.q('lobby').addEventListener('click', () => this.enter('arena'));
+      this.q('lobby').hidden = this.room === 'arena';
       document.addEventListener('visibilitychange', () => this.reschedule());
       global.addEventListener('inkwork-arena-account', () => this.reschedule());
     }
@@ -117,6 +122,7 @@
       if (changeHash) history.replaceState(null, '', '#chess?room=' + encodeURIComponent(room));
       if (this.room === room && this.state) return;
       this.room = room;
+      try { localStorage.setItem('inkwork.arena.last-room', room); } catch {}
       this.epoch++;
       this.state = null;
       this.busy = false;

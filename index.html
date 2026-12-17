@@ -215,7 +215,7 @@
     <div class="sync-status" id="sync-status" role="status" hidden></div>
     <p id="sync-account-label" class="sync-account-label" hidden></p>
     <button type="button" class="text-button" id="arena-owner-activate" hidden>Activate owner controls</button>
-    <form class="sync-account" id="sync-account-form">
+    <form class="sync-account" id="sync-account-form" method="post">
       <label for="account-username">Username</label>
       <input id="account-username" name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" required>
       <label for="account-password">Password</label>
@@ -223,6 +223,7 @@
       <small id="account-password-hint">Use at least 15 characters for a new account. Keep your password or private link to recover your handwriting.</small>
       <label id="arena-owner-code-label" for="arena-owner-code" hidden>Owner setup code</label>
       <input id="arena-owner-code" type="password" maxlength="64" autocomplete="off" hidden>
+      <label class="remember-password"><input type="checkbox" id="account-save-password" checked> Offer to save my password in this browser</label>
       <div class="sync-actions">
         <button type="submit" class="button primary" value="login">Sign in</button>
         <button type="submit" class="button secondary" value="create">Create account</button>

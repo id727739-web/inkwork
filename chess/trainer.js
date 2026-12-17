@@ -4,6 +4,7 @@
   const DB_NAME = 'inkwork-chess-db';
   const STORE_NAME = 'brain';
   const BRAIN_KEY = 'primary-v1';
+  const TRAINING_PREF = 'inkwork.chess.training-enabled';
 
   const OPENING_LABELS = [
     { prefix: 'e4 e5 Nf3 Nc6 Bb5', name: 'Ruy Lopez' },
@@ -142,7 +143,10 @@
       this.games = [];
       this.targetCount = 100;
       this.running = true;
+      try { this.running = localStorage.getItem(TRAINING_PREF) !== 'false'; } catch {}
       this.suspended = false;
+      this.lowPriority = false;
+      this._nextBoard = 0;
       this.speed = 'fast'; // 'normal' | 'fast' | 'turbo'
       this.mix = 'all';     // 'all' | 'icons' | 'ladder' | 'brain-self'
       this.useStockfishTeacher = true;
@@ -177,7 +181,7 @@
       if (saved) this.brain.loadJSON(saved);
       if (this.stockfish.supported) this.stockfish.init();
       this.setConcurrency(this.targetCount);
-      this.start();
+      if (this.running && !this._timer) this._schedule();
     }
 
     _pickPair() {
@@ -252,6 +256,13 @@
 
     setRunning(flag) {
       this.running = !!flag;
+      try { localStorage.setItem(TRAINING_PREF, String(this.running)); } catch {}
+      if (!this.running) {
+        clearTimeout(this._timer);
+        this._timer = null;
+        this._recentFinished.length = this._recentMoves.length = 0;
+        this.gamesPerSec = this.movesPerSec = 0;
+      }
       if (this.running && !this._timer) this._schedule();
       this.emit(null);
     }
@@ -262,6 +273,8 @@
       if (flag) {
         clearTimeout(this._timer);
         this._timer = null;
+        this._recentFinished.length = this._recentMoves.length = 0;
+        this.gamesPerSec = this.movesPerSec = 0;
       } else if (this.running && !this._timer) {
         this._schedule();
       }
@@ -283,11 +296,11 @@
     }
 
     _schedule() {
-      if (!this.running || this.suspended) {
+      if (!this.running || this.suspended || !this.games.length) {
         this._timer = null;
         return;
       }
-      const delay = this.speed === 'turbo' ? 16 : this.speed === 'fast' ? 40 : 120;
+      const delay = this.lowPriority ? 100 : this.speed === 'turbo' ? 16 : this.speed === 'fast' ? 40 : 120;
       this._timer = setTimeout(() => {
         this._timer = null;
         try {
@@ -303,8 +316,9 @@
 
     _stepBatch() {
       const now = Date.now();
-      const budgetMs = this.speed === 'turbo' ? 18 : this.speed === 'fast' ? 12 : 7;
-      const maxSteps = this.speed === 'turbo' ? 45 : this.speed === 'fast' ? 22 : 8;
+      const budgetMs = this.lowPriority ? 5 : this.speed === 'turbo' ? 18 : this.speed === 'fast' ? 12 : 7;
+      const maxSteps = this.lowPriority ? 3 : this.speed === 'turbo' ? 45 : this.speed === 'fast' ? 22 : 8;
+      const boardCount = this.lowPriority ? Math.min(12, this.games.length) : this.games.length;
       const dirty = new Set();
 
       // Clear finished games after brief display pause
@@ -318,8 +332,7 @@
 
       let steps = 0;
       while (steps < maxSteps && Date.now() - now < budgetMs) {
-        // Pick an active game round-robin-ish
-        const idx = Math.floor(Math.random() * this.games.length);
+        const idx = this._nextBoard++ % boardCount;
         const g = this.games[idx];
         if (!g || g.result) {
           steps++;

@@ -148,7 +148,12 @@ const InkSync = (() => {
     }
 
     function update(message, pending = false) {
-      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account, arenaSession: settings?.arenaSession });
+      status({ connected: !!settings, linked, message, pending, failure, account: settings?.account, arenaSession: savedArenaSession() });
+    }
+
+    function savedArenaSession() {
+      const session = settings?.arenaSession;
+      return typeof session === 'string' && Number(session.split('.')[0]) > Date.now() ? session : '';
     }
 
     function schedule(delay = 450) {
@@ -291,12 +296,13 @@ const InkSync = (() => {
         const wrapped = await encrypt(key, secret);
         const account = await accountRequest(username, 'PUT', access, { salt, wrapped, ownerCode });
         configure(key, true, username, account.arenaSession);
-        return;
+        return username;
       }
       const { wrapped, arenaSession } = await accountRequest(username, 'POST', access, ownerCode ? { ownerCode } : undefined);
       const key = await decrypt(wrapped, secret);
       if (settings && settings.key !== key && !confirmMerge()) return;
       configure(key, true, username, arenaSession);
+      return username;
     }
 
     function parseLink(input) {
@@ -319,7 +325,7 @@ const InkSync = (() => {
       start: () => configure(encode(crypto.getRandomValues(new Uint8Array(32))), true),
       link: input => configure(parseLink(input)),
       useAccount,
-      arenaSession: () => settings?.arenaSession || '',
+      arenaSession: savedArenaSession,
       hasDifferentKey: input => !!settings && settings.key !== parseLink(input),
       linkUrl: () => settings && linked ? origin + '/#sync=' + settings.key : '',
       changed: () => { changes++; if (settings) schedule(); },

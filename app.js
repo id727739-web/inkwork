@@ -524,7 +524,7 @@ function showSyncStatus({ connected, linked, message, pending, failure, account,
   $('sync-account-form').hidden = !!account && !activatingArenaOwner;
   $('arena-owner-activate').hidden = account !== 'jameshimself' || !!arenaSession || activatingArenaOwner;
   $('sync-account-label').hidden = !account;
-  $('sync-account-label').textContent = account ? 'Signed in as ' + account : '';
+  $('sync-account-label').textContent = account ? 'Signed in as ' + (account === 'jameshimself' ? 'JamesHimself' : account) : '';
   $('sync-pair-actions').hidden = !linked;
   $('sync-now').disabled = !!pending;
   $('open-synced').hidden = location.protocol !== 'file:';
@@ -791,6 +791,7 @@ $('sync-account-form').addEventListener('submit', async event => {
   const username = $('account-username').value;
   const password = $('account-password').value;
   const ownerCode = $('arena-owner-code').value.trim();
+  const savePassword = $('account-save-password').checked;
   const create = event.submitter?.value === 'create';
   buttons.forEach(button => { button.disabled = true; });
   $('account-password').value = '';
@@ -800,8 +801,11 @@ $('sync-account-form').addEventListener('submit', async event => {
   notice.removeAttribute('data-error');
   notice.textContent = create ? 'Creating your account…' : 'Signing in…';
   try {
-    await profileSync.useAccount(username, password, create, () =>
+    const account = await profileSync.useAccount(username, password, create, () =>
       confirm('Merge the handwriting saved on this device into this account?'), ownerCode);
+    if (account && savePassword && location.protocol !== 'file:' && typeof PasswordCredential === 'function' && navigator.credentials?.store) {
+      try { navigator.credentials.store(new PasswordCredential({ id: account, password })).catch(() => {}); } catch {}
+    }
   } catch (error) {
     syncError(error instanceof TypeError || error.name === 'TimeoutError'
       ? 'Could not reach the account service.' : error.message);
