@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T05:30:20Z",
+  "updated_at": "2026-12-18T12:55:16Z",
   "account": {
     "username": "",
     "connected": false,
@@ -8,10 +8,10 @@
   "engine": {
     "name": "Aurelia Self Engine",
     "version": "1.0.0",
-    "generation": 2,
-    "trained_games": 32,
-    "profile_version": 2,
-    "last_trained_at": "2026-12-18T05:30:20Z"
+    "generation": 3,
+    "trained_games": 40,
+    "profile_version": 3,
+    "last_trained_at": "2026-12-18T12:55:16Z"
   },
   "quota": {
     "date": "2026-12-17",
