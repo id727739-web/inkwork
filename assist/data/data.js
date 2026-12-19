@@ -1,7 +1,7 @@
 /* Auto-generated offline bundle. Do not edit by hand; cloud/state_manager.py rewrites this file. */
 window.BOARD_ASSIST_DATA = {
   "state": {
-    "updated_at": "2026-12-19T18:43:31Z",
+    "updated_at": "2026-12-19T21:26:00Z",
     "account": {
       "username": "",
       "connected": false,
@@ -11,9 +11,9 @@ window.BOARD_ASSIST_DATA = {
       "name": "Aurelia Self Engine",
       "version": "1.0.0",
       "generation": 5,
-      "trained_games": 64,
+      "trained_games": 72,
       "profile_version": 5,
-      "last_trained_at": "2026-12-19T12:20:48Z"
+      "last_trained_at": "2026-12-19T21:26:00Z"
     },
     "quota": {
       "date": "2026-12-19",
@@ -264,7 +264,7 @@ window.BOARD_ASSIST_DATA = {
     "engine_version": "1.0.0",
     "generation": 5,
     "created_at": "2026-12-17T00:00:00Z",
-    "updated_at": "2026-12-19T12:20:48Z",
+    "updated_at": "2026-12-19T21:26:00Z",
     "weights": {
       "material": 1.1584,
       "pst": 0.9299,
@@ -374,9 +374,9 @@ window.BOARD_ASSIST_DATA = {
       }
     ],
     "metrics": {
-      "selfplay_games": 64,
+      "selfplay_games": 72,
       "tactical_score": 1.0,
-      "fitness": 0.725,
+      "fitness": 0.6906,
       "generation": 5,
       "history": [
         {
@@ -530,6 +530,25 @@ window.BOARD_ASSIST_DATA = {
           "accepted": true,
           "duration_s": 28.31,
           "seed": null
+        },
+        {
+          "at": "2026-12-19T21:26:00Z",
+          "generation": 5,
+          "candidate_generation": 6,
+          "games": 8,
+          "wins": 3,
+          "draws": 1,
+          "losses": 4,
+          "match_score": 0.4375,
+          "tactical_passed": 8,
+          "tactical_total": 8,
+          "tactical_score": 1.0,
+          "incumbent_tactical_score": 1.0,
+          "fitness": 0.6906,
+          "baseline_fitness": 0.725,
+          "accepted": false,
+          "duration_s": 30.2,
+          "seed": null
         }
       ],
       "best_fitness": 0.7937,
@@ -539,12 +558,12 @@ window.BOARD_ASSIST_DATA = {
   "training": {
     "engine": "Aurelia Self Engine",
     "version": 1,
-    "sessions": 8,
-    "total_selfplay_games": 64,
-    "total_tactical_tests": 128,
+    "sessions": 9,
+    "total_selfplay_games": 72,
+    "total_tactical_tests": 144,
     "best_fitness": 0.7937,
     "best_generation": 3,
-    "last_trained_at": "2026-12-19T12:20:48Z",
+    "last_trained_at": "2026-12-19T21:26:00Z",
     "history": [
       {
         "at": "2026-12-17T13:46:50Z",
@@ -921,14 +940,61 @@ window.BOARD_ASSIST_DATA = {
           "think_max_ms": 2600,
           "book_temperature": 0.902
         }
+      },
+      {
+        "at": "2026-12-19T21:26:00Z",
+        "generation": 5,
+        "candidate_generation": 6,
+        "games": 8,
+        "wins": 3,
+        "draws": 1,
+        "losses": 4,
+        "match_score": 0.4375,
+        "tactical_passed": 8,
+        "tactical_total": 8,
+        "tactical_score": 1.0,
+        "incumbent_tactical_score": 1.0,
+        "fitness": 0.6906,
+        "baseline_fitness": 0.725,
+        "accepted": false,
+        "duration_s": 30.2,
+        "seed": null,
+        "weights": {
+          "material": 1.1584,
+          "pst": 0.9299,
+          "mobility": 1.0619,
+          "king_safety": 1.0456,
+          "pawn_structure": 0.9367,
+          "passed_pawns": 1.0433,
+          "bishop_pair": 0.9278,
+          "tempo": 1.25
+        },
+        "candidate_weights": {
+          "material": 1.18,
+          "pst": 0.9493,
+          "mobility": 1.1444,
+          "king_safety": 1.0257,
+          "pawn_structure": 0.8656,
+          "passed_pawns": 1.0769,
+          "bishop_pair": 0.9519,
+          "tempo": 1.2148
+        },
+        "style": {
+          "human_accuracy": 72.3,
+          "human_slip_rate": 0.326,
+          "max_inaccuracy_pawns": 0.851,
+          "think_min_ms": 700,
+          "think_max_ms": 2600,
+          "book_temperature": 0.902
+        }
       }
     ],
     "opening_stats": {
       "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6": {
-        "games": 8,
+        "games": 9,
         "wins": 3,
         "draws": 2,
-        "losses": 3
+        "losses": 4
       },
       "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4": {
         "games": 3,
@@ -937,10 +1003,10 @@ window.BOARD_ASSIST_DATA = {
         "losses": 2
       },
       "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6": {
-        "games": 4,
+        "games": 5,
         "wins": 2,
         "draws": 2,
-        "losses": 0
+        "losses": 1
       },
       "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7": {
         "games": 8,
@@ -949,14 +1015,14 @@ window.BOARD_ASSIST_DATA = {
         "losses": 4
       },
       "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4": {
-        "games": 9,
+        "games": 10,
         "wins": 2,
-        "draws": 1,
+        "draws": 2,
         "losses": 6
       },
       "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6": {
-        "games": 6,
-        "wins": 2,
+        "games": 7,
+        "wins": 3,
         "draws": 1,
         "losses": 3
       },
@@ -973,16 +1039,16 @@ window.BOARD_ASSIST_DATA = {
         "losses": 2
       },
       "g1f3 d7d5 d2d4 g8f6 c2c4 b8c6": {
-        "games": 2,
+        "games": 3,
         "wins": 1,
         "draws": 0,
-        "losses": 1
+        "losses": 2
       },
       "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6": {
-        "games": 1,
+        "games": 2,
         "wins": 0,
         "draws": 1,
-        "losses": 0
+        "losses": 1
       },
       "e2e4 c7c5 g1f3 b8c6 f1b5 g8f6": {
         "games": 2,
@@ -1003,8 +1069,8 @@ window.BOARD_ASSIST_DATA = {
         "losses": 0
       },
       "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5": {
-        "games": 2,
-        "wins": 1,
+        "games": 3,
+        "wins": 2,
         "draws": 0,
         "losses": 1
       },
@@ -1021,8 +1087,8 @@ window.BOARD_ASSIST_DATA = {
         "losses": 1
       },
       "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4": {
-        "games": 4,
-        "wins": 2,
+        "games": 5,
+        "wins": 3,
         "draws": 0,
         "losses": 2
       },

@@ -4,7 +4,7 @@
   "engine_version": "1.0.0",
   "generation": 5,
   "created_at": "2026-12-17T00:00:00Z",
-  "updated_at": "2026-12-19T12:20:48Z",
+  "updated_at": "2026-12-19T21:26:00Z",
   "weights": {
     "material": 1.1584,
     "pst": 0.9299,
@@ -114,9 +114,9 @@
     }
   ],
   "metrics": {
-    "selfplay_games": 64,
+    "selfplay_games": 72,
     "tactical_score": 1.0,
-    "fitness": 0.725,
+    "fitness": 0.6906,
     "generation": 5,
     "history": [
       {
@@ -269,6 +269,25 @@
         "baseline_fitness": 0.725,
         "accepted": true,
         "duration_s": 28.31,
+        "seed": null
+      },
+      {
+        "at": "2026-12-19T21:26:00Z",
+        "generation": 5,
+        "candidate_generation": 6,
+        "games": 8,
+        "wins": 3,
+        "draws": 1,
+        "losses": 4,
+        "match_score": 0.4375,
+        "tactical_passed": 8,
+        "tactical_total": 8,
+        "tactical_score": 1.0,
+        "incumbent_tactical_score": 1.0,
+        "fitness": 0.6906,
+        "baseline_fitness": 0.725,
+        "accepted": false,
+        "duration_s": 30.2,
         "seed": null
       }
     ],
