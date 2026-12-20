@@ -1,7 +1,7 @@
 /* Auto-generated offline bundle. Do not edit by hand; cloud/state_manager.py rewrites this file. */
 window.BOARD_ASSIST_DATA = {
   "state": {
-    "updated_at": "2026-12-20T12:27:55Z",
+    "updated_at": "2026-12-20T18:45:29Z",
     "account": {
       "username": "",
       "connected": false,
@@ -16,12 +16,12 @@ window.BOARD_ASSIST_DATA = {
       "last_trained_at": "2026-12-20T12:27:55Z"
     },
     "quota": {
-      "date": "2026-12-19",
+      "date": "2026-12-20",
       "daily_limit": 5,
       "played": 5,
-      "wins": 2,
-      "losses": 2,
-      "draws": 1,
+      "wins": 0,
+      "losses": 5,
+      "draws": 0,
       "remaining": 0,
       "forced_loss_index": 2,
       "forced_loss_done": true
@@ -39,9 +39,9 @@ window.BOARD_ASSIST_DATA = {
       "lines": [],
       "eval": "-",
       "depth": 0,
-      "message": "Game 5 complete: Loss (adjudication) vs Rising Rival.",
+      "message": "Game 5 complete: Loss (checkmate) vs Rising Rival.",
       "forced_loss": false,
-      "updated_at": "2026-12-19T18:43:31Z"
+      "updated_at": "2026-12-20T18:45:29Z"
     },
     "recent_games": [
       {
@@ -49,41 +49,41 @@ window.BOARD_ASSIST_DATA = {
         "opponent": "Rising Rival",
         "color": "white",
         "result": "loss",
-        "reason": "adjudication",
+        "reason": "checkmate",
         "forced_loss": false,
-        "moves": 80,
+        "moves": 50,
         "simulated": false,
         "engine": "Aurelia Self Engine",
-        "date": "2026-12-19",
-        "finished_at": "2026-12-19T18:43:31Z",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:29Z",
         "index": 5
       },
       {
         "game_index": 4,
         "opponent": "Endgame Coach",
         "color": "black",
-        "result": "win",
+        "result": "loss",
         "reason": "adjudication",
         "forced_loss": false,
         "moves": 80,
         "simulated": false,
         "engine": "Aurelia Self Engine",
-        "date": "2026-12-19",
-        "finished_at": "2026-12-19T18:43:27Z",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:27Z",
         "index": 4
       },
       {
         "game_index": 3,
         "opponent": "Tactics Trainer",
         "color": "white",
-        "result": "draw",
+        "result": "loss",
         "reason": "adjudication",
         "forced_loss": false,
         "moves": 80,
         "simulated": false,
         "engine": "Aurelia Self Engine",
-        "date": "2026-12-19",
-        "finished_at": "2026-12-19T18:43:23Z",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:23Z",
         "index": 3
       },
       {
@@ -96,22 +96,22 @@ window.BOARD_ASSIST_DATA = {
         "moves": 4,
         "simulated": false,
         "engine": "Aurelia Self Engine",
-        "date": "2026-12-19",
-        "finished_at": "2026-12-19T18:43:19Z",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:18Z",
         "index": 2
       },
       {
         "game_index": 1,
         "opponent": "Sparring Engine",
         "color": "white",
-        "result": "win",
+        "result": "loss",
         "reason": "adjudication",
         "forced_loss": false,
         "moves": 80,
         "simulated": false,
         "engine": "Aurelia Self Engine",
-        "date": "2026-12-19",
-        "finished_at": "2026-12-19T18:43:18Z",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:18Z",
         "index": 1
       }
     ],
@@ -254,6 +254,76 @@ window.BOARD_ASSIST_DATA = {
         "engine": "Aurelia Self Engine",
         "date": "2026-12-19",
         "finished_at": "2026-12-19T18:43:31Z",
+        "index": 5
+      },
+      {
+        "game_index": 1,
+        "opponent": "Sparring Engine",
+        "color": "white",
+        "result": "loss",
+        "reason": "adjudication",
+        "forced_loss": false,
+        "moves": 80,
+        "simulated": false,
+        "engine": "Aurelia Self Engine",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:18Z",
+        "index": 1
+      },
+      {
+        "game_index": 2,
+        "opponent": "Club Player",
+        "color": "black",
+        "result": "loss",
+        "reason": "forced-loss",
+        "forced_loss": true,
+        "moves": 4,
+        "simulated": false,
+        "engine": "Aurelia Self Engine",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:18Z",
+        "index": 2
+      },
+      {
+        "game_index": 3,
+        "opponent": "Tactics Trainer",
+        "color": "white",
+        "result": "loss",
+        "reason": "adjudication",
+        "forced_loss": false,
+        "moves": 80,
+        "simulated": false,
+        "engine": "Aurelia Self Engine",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:23Z",
+        "index": 3
+      },
+      {
+        "game_index": 4,
+        "opponent": "Endgame Coach",
+        "color": "black",
+        "result": "loss",
+        "reason": "adjudication",
+        "forced_loss": false,
+        "moves": 80,
+        "simulated": false,
+        "engine": "Aurelia Self Engine",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:27Z",
+        "index": 4
+      },
+      {
+        "game_index": 5,
+        "opponent": "Rising Rival",
+        "color": "white",
+        "result": "loss",
+        "reason": "checkmate",
+        "forced_loss": false,
+        "moves": 50,
+        "simulated": false,
+        "engine": "Aurelia Self Engine",
+        "date": "2026-12-20",
+        "finished_at": "2026-12-20T18:45:29Z",
         "index": 5
       }
     ]
