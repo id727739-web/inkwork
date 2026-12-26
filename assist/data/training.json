@@ -1,12 +1,12 @@
 {
   "engine": "Aurelia Self Engine",
   "version": 1,
-  "sessions": 27,
-  "total_selfplay_games": 216,
-  "total_tactical_tests": 432,
+  "sessions": 28,
+  "total_selfplay_games": 224,
+  "total_tactical_tests": 448,
   "best_fitness": 0.8625,
   "best_generation": 7,
-  "last_trained_at": "2026-12-26T06:00:52Z",
+  "last_trained_at": "2026-12-26T13:15:55Z",
   "history": [
     {
       "at": "2026-12-17T13:46:50Z",
@@ -1276,20 +1276,67 @@
         "think_max_ms": 2600,
         "book_temperature": 0.724
       }
+    },
+    {
+      "at": "2026-12-26T13:15:55Z",
+      "generation": 14,
+      "candidate_generation": 15,
+      "games": 8,
+      "wins": 2,
+      "draws": 1,
+      "losses": 5,
+      "match_score": 0.3125,
+      "tactical_passed": 8,
+      "tactical_total": 8,
+      "tactical_score": 1.0,
+      "incumbent_tactical_score": 1.0,
+      "fitness": 0.6219,
+      "baseline_fitness": 0.725,
+      "accepted": false,
+      "duration_s": 31.6,
+      "seed": null,
+      "weights": {
+        "material": 1.18,
+        "pst": 1.0095,
+        "mobility": 0.9748,
+        "king_safety": 1.1899,
+        "pawn_structure": 1.1867,
+        "passed_pawns": 0.8993,
+        "bishop_pair": 1.0951,
+        "tempo": 1.1534
+      },
+      "candidate_weights": {
+        "material": 1.1073,
+        "pst": 0.9862,
+        "mobility": 1.042,
+        "king_safety": 1.2508,
+        "pawn_structure": 1.271,
+        "passed_pawns": 0.9418,
+        "bishop_pair": 1.0526,
+        "tempo": 1.1509
+      },
+      "style": {
+        "human_accuracy": 62.8,
+        "human_slip_rate": 0.438,
+        "max_inaccuracy_pawns": 0.67,
+        "think_min_ms": 700,
+        "think_max_ms": 2600,
+        "book_temperature": 0.724
+      }
     }
   ],
   "opening_stats": {
     "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6": {
-      "games": 16,
+      "games": 17,
       "wins": 6,
       "draws": 4,
-      "losses": 6
+      "losses": 7
     },
     "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4": {
-      "games": 23,
+      "games": 24,
       "wins": 7,
       "draws": 5,
-      "losses": 11
+      "losses": 12
     },
     "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6": {
       "games": 11,
@@ -1298,10 +1345,10 @@
       "losses": 5
     },
     "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7": {
-      "games": 28,
+      "games": 29,
       "wins": 13,
       "draws": 2,
-      "losses": 13
+      "losses": 14
     },
     "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4": {
       "games": 28,
@@ -1310,8 +1357,8 @@
       "losses": 13
     },
     "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6": {
-      "games": 28,
-      "wins": 17,
+      "games": 29,
+      "wins": 18,
       "draws": 4,
       "losses": 7
     },
@@ -1340,16 +1387,16 @@
       "losses": 3
     },
     "e2e4 c7c5 g1f3 b8c6 f1b5 g8f6": {
-      "games": 5,
+      "games": 6,
       "wins": 1,
       "draws": 1,
-      "losses": 3
+      "losses": 4
     },
     "c2c4 e7e5 b1c3 g8f6 g1f3 b8c6": {
-      "games": 4,
+      "games": 5,
       "wins": 2,
       "draws": 0,
-      "losses": 2
+      "losses": 3
     },
     "d2d4 g8f6 c2c4 c7c5 d4d5 b7b5": {
       "games": 10,
@@ -1358,8 +1405,8 @@
       "losses": 3
     },
     "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5": {
-      "games": 7,
-      "wins": 3,
+      "games": 8,
+      "wins": 4,
       "draws": 1,
       "losses": 3
     },
@@ -1370,9 +1417,9 @@
       "losses": 2
     },
     "e2e4 c7c5 g1f3 b8c6 f1b5 d7d5": {
-      "games": 2,
+      "games": 3,
       "wins": 1,
-      "draws": 0,
+      "draws": 1,
       "losses": 1
     },
     "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4": {
