@@ -1,27 +1,27 @@
 {
-  "version": 16,
+  "version": 17,
   "engine": "Aurelia Self Engine",
   "engine_version": "1.0.0",
-  "generation": 16,
+  "generation": 17,
   "created_at": "2026-12-17T00:00:00Z",
-  "updated_at": "2026-12-28T06:47:27Z",
+  "updated_at": "2026-12-28T22:34:54Z",
   "weights": {
-    "material": 1.18,
-    "pst": 1.0708,
-    "mobility": 1.0489,
-    "king_safety": 1.1876,
-    "pawn_structure": 1.3081,
-    "passed_pawns": 0.9928,
-    "bishop_pair": 1.1401,
-    "tempo": 1.2777
+    "material": 1.1591,
+    "pst": 1.0074,
+    "mobility": 1.1283,
+    "king_safety": 1.2178,
+    "pawn_structure": 1.3997,
+    "passed_pawns": 0.978,
+    "bishop_pair": 1.2228,
+    "tempo": 1.2022
   },
   "style": {
-    "human_accuracy": 65.5,
-    "human_slip_rate": 0.406,
-    "max_inaccuracy_pawns": 0.686,
+    "human_accuracy": 64.8,
+    "human_slip_rate": 0.414,
+    "max_inaccuracy_pawns": 0.574,
     "think_min_ms": 700,
     "think_max_ms": 2600,
-    "book_temperature": 0.744
+    "book_temperature": 0.87
   },
   "openings": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "line": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7",
-      "weight": 43.0
+      "weight": 45.0
     },
     {
       "line": "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3",
@@ -62,15 +62,15 @@
     },
     {
       "line": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6",
-      "weight": 43.0
+      "weight": 41.0
     },
     {
       "line": "d2d4 g8f6 c2c4 e7e6 g1f3 d7d5 b1c3",
-      "weight": 25.0
+      "weight": 24.5
     },
     {
       "line": "c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3",
-      "weight": 28.0
+      "weight": 30.0
     },
     {
       "line": "g1f3 d7d5 d2d4 g8f6 c2c4",
@@ -98,26 +98,26 @@
     },
     {
       "line": "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4",
-      "weight": 31.5
+      "weight": 30.5
     },
     {
       "line": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8",
-      "weight": 43.0
+      "weight": 41.0
     },
     {
       "line": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7",
-      "weight": 37.0
+      "weight": 39.0
     },
     {
       "line": "d2d4 g8f6 c2c4 c7c5 d4d5 b7b5",
-      "weight": 30.0
+      "weight": 32.0
     }
   ],
   "metrics": {
-    "selfplay_games": 264,
+    "selfplay_games": 272,
     "tactical_score": 1.0,
-    "fitness": 0.6219,
-    "generation": 16,
+    "fitness": 0.725,
+    "generation": 17,
     "history": [
       {
         "at": "2026-12-17T13:46:50Z",
@@ -744,6 +744,25 @@
         "baseline_fitness": 0.725,
         "accepted": false,
         "duration_s": 32.93,
+        "seed": null
+      },
+      {
+        "at": "2026-12-28T22:34:54Z",
+        "generation": 17,
+        "candidate_generation": 17,
+        "games": 8,
+        "wins": 3,
+        "draws": 2,
+        "losses": 3,
+        "match_score": 0.5,
+        "tactical_passed": 8,
+        "tactical_total": 8,
+        "tactical_score": 1.0,
+        "incumbent_tactical_score": 1.0,
+        "fitness": 0.725,
+        "baseline_fitness": 0.725,
+        "accepted": true,
+        "duration_s": 32.66,
         "seed": null
       }
     ],
